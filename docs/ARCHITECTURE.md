@@ -1,8 +1,8 @@
 # Architecture
 
 This document describes how the site's backend is structured, what each
-server route does, and how it talks to the one external API it depends on
-(the blog content source). It assumes familiarity with Astro's SSR model.
+server route does, and how it talks to the backend that holds all its data.
+It assumes familiarity with Astro's SSR model.
 
 ## Runtime model
 
@@ -12,10 +12,9 @@ self-contained Node HTTP server (`dist/server/entry.mjs`) rather than a
 folder of pre-rendered HTML. Every request — page or API route — is
 handled by that running Node process. This is required because:
 
-- the contact form needs a server to send mail through SMTP,
-- the click counter needs somewhere server-side to persist state,
-- the blog needs to fetch and render content from an external source at
-  request time.
+- the content, posts and click counter come from the backend at request
+  time, with a secret key the browser must not see,
+- the contact form and the weekly report need a server.
 
 There is no client-side framework (no React/Vue/Svelte). Interactivity is
 implemented as small, self-contained `<script>` blocks scoped to individual
@@ -27,39 +26,15 @@ so it keeps working correctly across client-side navigations (see
 ## Server routes (`src/pages/api/`)
 
 All routes live under `src/pages/api/` and are plain Astro
-[`APIRoute`](https://docs.astro.build/en/guides/endpoints/) handlers —
-no separate backend process, no external framework like Express.
+[`APIRoute`](https://docs.astro.build/en/guides/endpoints/) handlers.
+The ones that need data pass the request on to the backend (see "The backend").
 
 ### `GET|POST /api/counter`
 
-Backs the click counter (`ClickCounter.astro`). `GET` returns the current
-count as `{ count }`; `POST` increments it by one and returns the new
-value. The client sends `application/json` with an empty `{}` body. This
-used to be load-bearing — it was how the route dodged Astro's built-in CSRF
-check, which rejected every form-shaped POST behind Traefik. That check has
-since been replaced by the proxy-aware one in `src/middleware.ts`, so the
-JSON content type is now just a normal choice rather than a workaround; see
-"Bugs found and fixed" below. Both
-`GET` and `POST` read/write a JSON file on disk — the path comes from
-`COUNTER_FILE`, which in production is a bind-mounted host directory
-(`/media/raid/database/portfolio-counter` — see `docker-compose.yml`'s
-`volumes:`), so the count is one shared number for every visitor and
-survives container rebuilds/redeploys.
-
-Concurrent `POST`s are serialized through an in-memory lock (a resolved
-promise chained onto for each request) before the read-modify-write
-cycle runs, so two clicks arriving close together can't both read the
-same starting count and silently lose one of the increments. This only
-guards against races within a single Node process, which is fine here —
-this deployment only ever runs one instance of the container.
-
-This route previously broke silently in production because the bind-mounted
-host path didn't exist yet (or had the wrong permissions after a
-redeploy), so every write failed quietly and the count reset — see "Bugs
-found and fixed" below. The fix wasn't to drop server-side persistence;
-it was to make sure the host path always exists before the container
-starts, which is now the Jenkins pipeline's job (`Preflight` stage runs
-`mkdir -p` on it before every deploy).
+Backs the click counter (`ClickCounter.astro`). Both methods are passed to the
+backend's `/counter`, which stores the number, and return `{ count }`. If the
+backend fails they answer `502` and the number on screen stays as it was. The
+client sends `POST` as `application/json` with an empty `{}` body.
 
 ### `GET /api/counter/stream`
 
@@ -74,7 +49,7 @@ node on navigation.
 
 The route itself holds open connections with a `ReadableStream`, backed
 by an in-process `EventEmitter` (`src/lib/counterEvents.ts`) that
-`/api/counter`'s `POST` handler emits on after a successful write — no
+`/api/counter`'s `POST` handler emits on after the backend confirms the click — no
 external pub/sub, no polling, just callbacks held in the same Node
 process for as long as this deployment only ever runs one instance of
 the container. A 25-second heartbeat comment keeps the connection alive
@@ -90,49 +65,17 @@ for the blog teaser on the homepage (`BlogHighlight.astro`). This exists
 specifically so the homepage's initial render never depends on the blog
 backend: `BlogHighlight.astro` renders a static fallback immediately and
 fetches this endpoint **client-side**, after the page has already
-painted, swapping in the real list if it arrives. Previously
-`BlogHighlight.astro` called `getPosts()` directly during SSR, which
-meant the *entire homepage response* — on every single visit, and on
-every client-side navigation back to `/` — waited on the blog backend
-being fast and reachable. If that backend was ever slow (cold Mongo
-query, network hiccup) or briefly unreachable, the whole site felt like
-it was hanging, not just the blog. `/blog` and `/posts/[slug]` still
-fetch server-side, since fetching posts is the entire point of visiting
-those pages — but nothing else on the site should ever wait on a
-third-party service it doesn't need.
+painted, swapping in the real list if it arrives.
 
 ### `POST /api/sendMail`
 
-Backs the contact form (`ContForm.astro`). Accepts `multipart/form-data`
-(not JSON — the client sends a real `FormData` object, and this route
-reads it with `request.formData()`; the two used to be mismatched, which
-is why the form silently didn't work before this rewrite). Supports one
-optional file attachment (`file` field), capped at 25MB, forwarded as a
-`nodemailer` attachment.
-
-Required fields: `name`, `email`, `message`. All three are validated
-server-side before anything is sent: non-empty, length-capped (100 / 254 /
-5000), and rejected outright if they contain CR or LF, which is what would
-let a crafted `name` inject extra mail headers through `From:`. `email` is
-additionally checked for a plausible address shape, since it is used as
-`replyTo`.
-
-Rate-limited to 3 messages per IP per 10 minutes, held in a `Map` in
-process memory. Without it the route is an open relay: anyone can drive
-unlimited mail through the `baronette.es` SMTP credentials with an
-attacker-chosen `replyTo`, which is a fast route to the domain being
-blacklisted.
-
-The 25MB attachment cap is enforced against `Content-Length` *before* the
-body is read. Buffering first and measuring afterwards — which is what the
-original did — means an oversized upload exhausts process memory before
-the check is ever reached, so the cap protected nothing.
-
-On success, sends mail via `nodemailer` using SMTP credentials read through
-the `env()` helper in `src/lib/api.ts` (see `.env.example`, and "Bugs found
-and fixed" for why that helper exists rather than plain `import.meta.env`).
-Returns `{ ok: true }` or `{ error: string }` with an appropriate HTTP
-status.
+Backs the contact form (`ContForm.astro`). It only checks `Content-Length`
+against the 25MB attachment cap and then streams the `multipart/form-data`
+body, unread, to the backend's `/contact`, with the visitor's IP (from
+`resolveClientIp()`) in `x-client-ip`. Field validation, rate limit and SMTP
+are the backend's job. Its status code and `{ ok: true }` / `{ error }` body
+are returned as they are; if it doesn't answer within 60 s, `502`
+`{ error: 'Failed to send' }`.
 
 ### `POST /api/track`
 
@@ -226,9 +169,8 @@ inject arbitrary text into the report email.
 
 ### Storage and the weekly report
 
-`src/lib/metrics.ts` persists to a JSON file (`METRICS_FILE`, the same
-bind-mounted directory as the click counter's `COUNTER_FILE` — see
-`docker-compose.yml`) with three parts:
+`src/lib/metrics.ts` persists to a JSON file (`METRICS_FILE`, in a
+bind-mounted directory — see `docker-compose.yml`) with three parts:
 
 - `perIp` — a count plus first-seen and last-seen timestamps per IP.
   `firstSeen` is what distinguishes a new visitor from a returning one.
@@ -244,8 +186,8 @@ vector.
 
 A `setInterval` inside that module, started as a side effect the first time
 it is imported, checks hourly whether 7 days have passed since
-`lastReportAt`. When they have, it emails `METRICS_REPORT_TO` (via the same
-`nodemailer` + `SMTP_*` setup as the contact form) a plain-text report:
+`lastReportAt`. When they have, it emails `METRICS_REPORT_TO` (via
+`nodemailer` and the `SMTP_*` settings) a plain-text report:
 totals, new vs returning, top pages, referrers, browser/OS, a per-weekday
 bar chart and the most frequent repeat visitors. It then clears `log` and
 resets `lastReportAt`, so the next report only covers the week that just
@@ -269,121 +211,44 @@ No external cron, no extra container — just a periodic check against the
 same JSON file every visit already writes to, living for as long as the
 Node process does.
 
-## Blog: the one external API integration
+## The backend
 
-The blog is the only feature that talks to an external service — the real
-[propstgonz-portfolio-backend](https://github.com/propstgonz/propstgonz-portfolio-backend)
-(Express + Prisma/MongoDB), configured via `POSTS_API_ENDPOINT`. All of
-this logic lives in `src/lib/api.ts` and `src/lib/markdown.ts` — no
-dependency (no `marked`, no schema-validation library) is involved; both
-the HTTP layer and the markdown rendering are hand-rolled on purpose, to
-keep the dependency surface as small as possible.
+All content comes from
+[propstgonz-portfolio-backend](https://github.com/propstgonz/propstgonz-portfolio-backend),
+reached over the internal Docker network (`API_URL`). Every request carries
+`x-api-key: API_KEY`. All of it goes through `src/lib/backend.ts`.
 
-### Contract
+| Backend route | Used by |
+|---|---|
+| `GET /content` | header, home, rigs, links, FAQ |
+| `GET /projects` | home, projects |
+| `GET /posts` | `/blog`, `/api/latest-posts` |
+| `GET /posts/:slug` | `/posts/[slug]` (markdown body; 404 → back to `/blog`) |
+| `GET`, `POST /counter` | `/api/counter` |
+| `POST /contact` | `/api/sendMail` |
 
-`GET {POSTS_API_ENDPOINT}` returns:
+### Cache and failures
 
-```json
-{
-  "status": "success",
-  "data": [
-    { "id": "some-id", "url": "https://bucket-host/some-post.md" }
-  ],
-  "timestamp": "2026-01-01T00:00:00.000Z"
-}
-```
+Reads are kept in memory for 5 seconds, so the several components of one page
+cause a single request. Each read has a 3 s limit. If the backend fails, the
+last good answer is served, however old it is. With nothing cached (just after
+a restart, or a post nobody had opened) the page answers 500 with
+`src/pages/500.astro`, which depends on nothing. The 404 page is shown without
+its header in that case.
 
-`getPosts()` reads the array from `.data` (falling back to treating the
-body itself as the array, for compatibility with a plainer contract).
-Each `url` is expected to serve raw Markdown as plain text when fetched —
-in the real deployment, `url` points at a **different host** than the API
-itself: a separate nginx "bucket" service that just serves the raw
-Markdown files. `POSTS_CONTENT_ORIGINS` (comma-separated) tells
-`getPostContent()` which origins besides `POSTS_API_ENDPOINT`'s own are
-allowed to be fetched for actual post content — see the origin check
-below for why this matters.
+Each page awaits its data in its own frontmatter, before rendering. Keep it
+that way: Astro streams the HTML, so an error thrown inside a component comes
+too late for a 500 and just cuts the page.
 
-### Request flow
+### Markdown
 
-```
-Browser → GET /blog
-            │
-            ▼
-    src/pages/blog.astro
-            │  calls getPosts()
-            ▼
-    src/lib/api.ts: getPosts()
-            │  fetch(POSTS_API_ENDPOINT)   [3s timeout]
-            │  unwraps { status, data, timestamp } → data
-            │  validates every array item has string id + url
-            │  (silently drops anything malformed instead of throwing)
-            ▼
-    renders list of valid posts as links to /posts/[slug]
-
-Browser → GET /posts/some-post
-            │
-            ▼
-    src/pages/posts/[slug].astro
-            │  calls getPosts() again to find the matching entry by slug
-            │  calls getPostContent(url)
-            ▼
-    src/lib/api.ts: getPostContent(url)
-            │  origin-check: url's origin must be POSTS_API_ENDPOINT's own
-            │  origin OR one listed in POSTS_CONTENT_ORIGINS, or the      ← security boundary
-            │  fetch is refused
-            │  fetch(url)                  [5s timeout]
-            ▼
-    src/lib/markdown.ts: markdownToHtml(markdown)
-            │  escapes all HTML first, then applies markdown rules
-            │  (headings, bold/italic, inline code, code blocks, lists,
-            │  http(s)/mailto links only)
-            ▼
-    rendered as trusted HTML via set:html in posts/[slug].astro
-```
-
-### Why the origin check matters — and why it's a list, not one origin
-
-`getPosts()` returns whatever `url` values the external endpoint gives it.
-Without a check, `getPostContent()` would happily `fetch()` **any** URL an
-attacker could get into that response (if the endpoint were ever
-compromised, or if it proxies untrusted input) — including internal
-network addresses reachable from the server (SSRF). Earlier versions of
-this check only allowed `POSTS_API_ENDPOINT`'s own origin, which broke
-the blog entirely in production: the real backend's API and the real
-content host are two different origins by design (see Contract above).
-`POSTS_CONTENT_ORIGINS` makes the allow-list explicit and configurable
-instead of assuming API and content always live on the same origin.
-
-### Recommended networking: internal container DNS, not the public URL
-
-`POSTS_API_ENDPOINT` can be the public URL
-(`http://baronette.es:3742/api/posts`) or, if the web and backend
-containers share the same Docker network (`traefik-net` in
-`docker-compose.yml`), the internal container hostname
-(`http://propstgonz-backend:3000/api/posts`, matching `container_name` in
-the backend repo's own `docker-compose.yml`). The internal address is
-recommended: it skips a round trip out to the public internet and back in
-through NAT/Traefik, which is slower and, on some router/NAT setups, can
-hang or fail outright (a same-host "hairpin NAT" request). The content
-host (the nginx bucket) is a separate concern — its URLs come from
-whatever's stored in the backend's database, so it can't be swapped to an
-internal address the same way.
-
-### Why markdown is hand-rolled instead of using a library
-
-Two reasons, both deliberate:
-
-1. **Fewer dependencies** — this was an explicit requirement for this
-   project (see the Docker section below for the pnpm situation that
-   motivated it further).
-2. **Sanitization by construction** — `markdownToHtml()` escapes all input
-   as HTML *before* applying any markdown rule, so there's no path for a
-   `<script>` tag (or any other raw HTML) coming from the external posts
-   endpoint to end up in the rendered page. Links are restricted to
-   `http(s)://` and `mailto:` schemes only (no `javascript:` URIs).
-
-If `POSTS_API_ENDPOINT` is unset, the blog renders an empty state instead
-of erroring — the rest of the site works fine without it.
+`src/lib/render.ts` renders posts and FAQ answers with `marked` and then
+filters the result with `sanitize-html`: only a fixed list of tags and
+attributes survives (no scripts, styles, iframes, `on*`, `javascript:` or
+`data:`). It also keeps what the existing posts rely on: a lone `<br>` line
+separates paragraphs, headings go one level down, images must be `http(s)` and
+load lazily, external links get `rel="noopener noreferrer"`. `pnpm test`
+checks it.
 
 ## View Transitions and per-component re-initialization
 
@@ -457,10 +322,8 @@ See `.env.example` for the full list. Summary:
 
 | Variable | Used by | Required |
 |---|---|---|
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `CONTACT_TO` | `/api/sendMail` | Yes, for the contact form to work |
-| `POSTS_API_ENDPOINT` | `/blog`, `/posts/[slug]`, `/api/latest-posts` | No — blog shows an empty state if unset |
-| `POSTS_CONTENT_ORIGINS` | `/posts/[slug]` | No — but every post will fail to load without it, since content lives on a different origin than the API (see Blog section above) |
-| `COUNTER_FILE` | `/api/counter` | No — falls back to a tmp path locally; Docker sets it to the bind-mounted host path in production |
+| `API_URL`, `API_KEY` | `src/lib/backend.ts` | Yes — Docker sets `API_URL`; the key must match the backend's |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | Weekly report | Only for the report |
 | `METRICS_FILE` | `/api/track`, weekly report | No — falls back to a tmp path locally; Docker sets it to the bind-mounted host path in production |
 | `METRICS_REPORT_TO` | Weekly report (`src/lib/metrics.ts`) | No — visits still get recorded for consenting visitors, the weekly email just never sends without it |
 
@@ -470,8 +333,7 @@ pnpm blocks native postinstall/build scripts of dependencies by default
 and normally prompts interactively (`pnpm approve-builds`) to approve
 them — which hangs a non-interactive Docker build. Two packages in this
 project need their build scripts to run: `esbuild` (used internally by
-Vite/Astro) and `sharp` (used by `astro:assets` to serve the stack logos
-as optimized WebP). Both are pre-approved statically via
+Vite/Astro) and `sharp` (Astro's image library). Both are pre-approved statically via
 `pnpm.onlyBuiltDependencies` in `package.json` (backed up by an
 equivalent `.npmrc` entry), so `pnpm install --frozen-lockfile` completes
 non-interactively in CI/Docker.
@@ -542,8 +404,8 @@ The probe itself runs as `docker exec propstgonz-web wget ...
 http://127.0.0.1:4321/` — from *inside* the container — rather than
 curling `localhost:4321` from the Jenkins agent. Jenkins commonly runs
 containerized itself, in which case its own "localhost" is a different
-network namespace from the host's, so a plain `curl` from the agent would
-never reach the port `docker-compose.yml` publishes no matter how healthy
+network namespace from the host's (and `docker-compose.yml` publishes no port), so a
+plain `curl` from the agent would never reach the site no matter how healthy
 the deploy is. `docker exec` sidesteps that entirely: it goes through the
 same Docker socket every other `docker` command in this pipeline already
 uses, and always lands inside the target container's own network
@@ -564,14 +426,14 @@ kept here so the reasoning isn't lost the next time something looks
 similar.
 
 - **The blog silently never worked.** `getPosts()` assumed
-  `POSTS_API_ENDPOINT` returned a bare JSON array. The real backend wraps
+  the posts endpoint returned a bare JSON array. The real backend wraps
   it in `{ status, data, timestamp }`, so `Array.isArray(body)` was always
   `false` and every post silently vanished. Fixed by unwrapping `.data`.
 - **Post content fetches were always rejected.** The origin-check
-  (SSRF guard) required a post's `url` to share `POSTS_API_ENDPOINT`'s own
+  (SSRF guard) required a post's `url` to share the posts endpoint's own
   origin. In the real deployment, post content is served from a separate
   nginx "bucket" service on a different host entirely. Fixed with the
-  configurable `POSTS_CONTENT_ORIGINS` allow-list.
+  configurable allow-list of content origins.
 - **The click counter incremented by 2 per click** (and the contact form
   could double-submit on a fresh page load). `astro:page-load` fires on
   the *initial* page load too (since Astro 5.4.2), not just subsequent
@@ -690,7 +552,7 @@ similar.
   `docker-compose`'s `env_file` populated the real `process.env`, but the
   compiled code no longer read it. `createTransport` therefore always got
   `host: undefined`. Every other module had already moved to `process.env`
-  (`counter.ts`, `metrics.ts`) or to the `env()` helper in `lib/api.ts`;
+  (`counter.ts`, `metrics.ts`) or to the `env()` helper in `lib/api.ts` (now `lib/backend.ts`);
   `sendMail.ts` was the one file that never got either. Fixed by exporting
   `env()` and using it here too. `env()` now reads `process.env` *first*
   and falls back to `import.meta.env`, rather than the other way round, so

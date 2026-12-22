@@ -2,15 +2,15 @@
 
 My personal portfolio/site — built with [Astro](https://astro.build), server-rendered,
 minimal dependencies by design. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for
-a detailed look at the backend, its API routes, and how the blog integrates with an
-external content source.
+a detailed look at its API routes and at how it gets the content from
+[propstgonz-portfolio-backend](https://github.com/propstgonz/propstgonz-portfolio-backend).
 
 ## Pages
 
 | Route | What it is |
 |---|---|
 | `/` | Home — about me, socials, click counter, IP widget, projects/blog/rigs teasers, contact form, philosophy, changelog, stack |
-| `/projects` | Things I built, one card per project from `src/data/projects.ts` (add a project = add an entry there) |
+| `/projects` | Things I built, one card per project, as sent by the backend |
 | `/rigs` | Rigs (my machines, original specs verbatim from the pre-rewrite site) |
 | `/faq` | Frequently asked questions |
 | `/links` | Sites I like, grouped by category |
@@ -22,34 +22,31 @@ external content source.
 - **Astro 6**, `output: 'server'`, `@astrojs/node` adapter (`standalone` mode)
 - **Tailwind CSS 4** via `@tailwindcss/vite` — theme tokens and reusable
   component classes live in `src/styles/global.css` (`@theme` / `@layer components`)
-- **nodemailer** for the contact form
-- **sharp**, via `astro:assets`, to serve the PNG stack logos as optimized WebP (SVG logos are served as-is)
+- **nodemailer** for the weekly visitor report
+- **marked** + **sanitize-html** for the blog posts and FAQ answers
+- **sharp**, Astro's image library (nothing uses `astro:assets` right now)
 - **pnpm** as the package manager
 - No UI framework. Interactivity is plain, component-scoped `<script>`
   blocks — see "Component structure" below.
-- No markdown/sanitization/schema-validation libraries — both are
-  hand-rolled in `src/lib/` on purpose (see architecture doc for why)
+- No schema-validation library
 
 ## Project structure
 
 ```
 src/
-  types/        one file per domain — the shape of each piece of data
-  data/         the actual content, typed against src/types/
+  types/        content.ts — the shape of what the backend sends
   components/   one responsibility per component (see below)
   layouts/      Layout.astro — <head>, ClientRouter, global styles
   pages/        routes + API routes (src/pages/api/)
-  lib/          hand-rolled markdown renderer + external posts API client
-  assets/       stack logos (imported via astro:assets) + client scripts
+  lib/          backend client, markdown renderer, visitor metrics
+  assets/       client scripts
+public/         static files, including the stack logos (icons/stack/)
 docs/
-  ARCHITECTURE.md   backend routes, external API contract, security notes
+  ARCHITECTURE.md   API routes, backend contract, security notes
 ```
 
-`src/data/` and `src/types/` are split by domain (`aboutme`, `tags`,
-`socials`, `tools`, `computers`, `logs`, `faq`, `links`, `projects`) instead of one
-big file — that's a deliberate change from the previous version of this
-site, which had all content mixed into a handful of files and became hard
-to maintain.
+No content lives in this repo: texts, projects, posts and the click counter
+all belong to the backend.
 
 ## Component structure
 
@@ -69,9 +66,9 @@ island, since there's no UI framework in this project. Notable ones:
 
 ## Environment variables
 
-Copy `.env.example` to `.env` and fill in SMTP credentials (required for
-the contact form) and `POSTS_API_ENDPOINT` (optional — the blog shows an
-empty state without it). Full reference in `docs/ARCHITECTURE.md`.
+Copy `.env.example` to `.env`. `API_URL` and `API_KEY` are required: without
+a reachable backend the pages show the error page. The `SMTP_*` ones are only
+for the weekly visitor report. Full reference in `docs/ARCHITECTURE.md`.
 
 ## Development
 
@@ -79,6 +76,7 @@ empty state without it). Full reference in `docs/ARCHITECTURE.md`.
 corepack enable
 pnpm install
 pnpm dev
+pnpm test   # markdown renderer
 ```
 
 ## Production (without Docker)
@@ -95,23 +93,17 @@ docker compose build --no-cache --pull
 docker compose up -d --remove-orphans
 ```
 
-The click counter persists to a JSON file at
-`/media/raid/database/portfolio-counter/counter.json` on the host (bind-mounted
-into the container — see `volumes:` below), so it's one shared count for
-every visitor and it survives rebuilds/redeploys. The Jenkins pipeline's
-Preflight stage creates that host directory before every deploy, so a
-missing path can't silently break it — see `docs/ARCHITECTURE.md` for the
-history of why that mattered. It also updates live for every open tab via
-Server-Sent Events (`GET /api/counter/stream`) — click it on one device
-and watch it move on another.
+The click counter is one shared number stored by the backend. It updates live
+for every open tab via Server-Sent Events (`GET /api/counter/stream`) — click
+it on one device and watch it move on another.
 
 A separate, opt-in system tracks visits for a weekly traffic report.
 `ConsentBanner.astro` asks once per browser before anything is collected;
 declining means no IP is ever recorded, ever, for that browser — and the
 homepage/FAQ IP widget stays showing "requires consent" instead of
 calling ipify.org, since handing a visitor's IP to that third party is
-its own form of collection. Accepted visits are logged to the same
-bind-mounted directory as the click counter (a sibling `metrics.json`),
+its own form of collection. Accepted visits are logged to
+`/media/raid/database/portfolio-counter/metrics.json` (bind-mounted),
 and once a week `src/lib/metrics.ts` emails `METRICS_REPORT_TO` the
 unique-visitor and total-visit counts for that week — no external
 analytics service, no cron job, just a periodic check running inside the
@@ -122,10 +114,8 @@ This service shares the `traefik-net` Docker network with
 [propstgonz-portfolio-backend](https://github.com/propstgonz/propstgonz-portfolio-backend)
 — that network must already exist on the host (`docker network ls`) before
 `docker compose up`, since it's declared `external: true` here rather than
-created by this compose file. Port `4321` is also published to the host
-(not just routed through Traefik) for manual debugging (`curl
-localhost:4321` from the host itself) — the Jenkins pipeline's own health
-check no longer relies on it, see below.
+created by this compose file. No port is published to the host: the only way
+in is through Traefik, which also redirects `http` to `https`.
 
 ### CI/CD (Jenkins)
 
@@ -139,8 +129,8 @@ Snapshot previous image → Build → Deploy → Health check**.
    the workspace (required by `env_file: .env`), or `docker-compose.yml`
    doesn't parse (`docker compose config -q`). Also creates
    `/media/raid/database/portfolio-counter` on the host (idempotent — a
-   plain `mkdir -p`) so the click counter's bind mount always has
-   somewhere to write.
+   plain `mkdir -p`) so the metrics bind mount always has somewhere to
+   write.
 3. **Snapshot previous image** — if a `propstgonz-web:latest` image
    already exists on the host (i.e. this isn't the first deploy), tags
    it `propstgonz-web:rollback` before the build overwrites `:latest`.
@@ -168,7 +158,8 @@ Snapshot previous image → Build → Deploy → Health check**.
      build so the bad commit is visible without the site going down.
    - **Container running but not yet answering HTTP 200**: informational
      only — logged, but never fails the build, since the deploy already
-     succeeded and the container is up.
+     succeeded and the container is up. This includes the backend being
+     down, since `/` then answers 500.
 
 Dangling (untagged) image layers are pruned in `post { always { ... } }`
 so it runs regardless of outcome; `:latest` and `:rollback` are both
