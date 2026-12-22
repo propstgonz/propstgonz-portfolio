@@ -57,3 +57,22 @@ export const getContent = () => get<Content>('/content');
 export const getProjects = () => get<Project[]>('/projects');
 export const getPosts = () => get<PostSummary[]>('/posts');
 export const getPost = (slug: string) => get<Post | null>(`/posts/${encodeURIComponent(slug)}`);
+
+export async function getCount(method: 'GET' | 'POST' = 'GET'): Promise<number> {
+  const res = await call('/counter', { method });
+  if (!res.ok) throw new Error(`Backend /counter answered ${res.status}`);
+  return ((await res.json()) as { count: number }).count;
+}
+
+/** Hands the contact form to the backend without reading it. */
+export function sendContact(body: ReadableStream | null, headers: Record<string, string>) {
+  return call('/contact', {
+    method: 'POST',
+    body,
+    headers,
+    // needed to send a stream
+    duplex: 'half',
+    // a 25MB attachment plus SMTP takes longer than a read
+    signal: AbortSignal.timeout(60_000),
+  } as RequestInit);
+}
