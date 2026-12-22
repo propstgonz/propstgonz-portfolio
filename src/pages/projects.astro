@@ -3,9 +3,12 @@ import Layout from '../layouts/Layout.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import SectionHeader from '../components/SectionHeader.astro';
-import { projects } from '../data/projects';
+import { getContent, getProjects } from '../lib/backend';
+import type { Project } from '../types/content';
 
-const linksOf = (p: (typeof projects)[number]) =>
+const [projects] = await Promise.all([getProjects(), getContent()]);
+
+const linksOf = (p: Project) =>
   [
     p.repo && { href: p.repo, label: 'source' },
     p.extraRepo && { href: p.extraRepo, label: 'backend' },

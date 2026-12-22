@@ -3,14 +3,16 @@ import Layout from '../layouts/Layout.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import SectionHeader from '../components/SectionHeader.astro';
-import { getPostSummaries } from '../lib/api';
-import type { PostSummary } from '../types/post';
+import { getContent, getPosts } from '../lib/backend';
+import type { PostSummary } from '../types/content';
+
+await getContent();
 
 let posts: PostSummary[] = [];
 let error = false;
 
 try {
-  posts = await getPostSummaries();
+  posts = await getPosts();
 } catch {
   error = true;
 }

@@ -13,6 +13,11 @@ import Philosophy from '../components/Philosophy.astro';
 import BlogHighlight from '../components/BlogHighlight.astro';
 import RigsHighlight from '../components/RigsHighlight.astro';
 import ProjectsHighlight from '../components/ProjectsHighlight.astro';
+import { getContent, getProjects } from '../lib/backend';
+
+// Load before rendering: a failure here gives the 500 page, while inside a component
+// it would cut the HTML half way. Components then read from the cache.
+await Promise.all([getContent(), getProjects()]);
 ---
 <Layout title="propstgonz">
   <Header activePage="/" home />

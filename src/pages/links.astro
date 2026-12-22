@@ -4,7 +4,9 @@ import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import LinkCategoryBlock from '../components/LinkCategoryBlock.astro';
 import SectionHeader from '../components/SectionHeader.astro';
-import { linkCategories } from '../data/links';
+import { getContent } from '../lib/backend';
+
+const { links } = await getContent();
 ---
 <Layout title="links — propstgonz" description="Sites I like and visit often.">
   <Header activePage="/links" />
@@ -14,7 +16,7 @@ import { linkCategories } from '../data/links';
       <span class="text-xs text-text3 whitespace-nowrap font-mono">sites I like</span>
     </SectionHeader>
 
-    {linkCategories.map(category => <LinkCategoryBlock category={category} />)}
+    {links.map(category => <LinkCategoryBlock category={category} />)}
   </main>
 
   <Footer />

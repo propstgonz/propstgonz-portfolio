@@ -4,7 +4,9 @@ import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import PCInfo from '../components/PCInfo.astro';
 import SectionHeader from '../components/SectionHeader.astro';
-import { computers } from '../data/computers';
+import { getContent } from '../lib/backend';
+
+const { rigs } = await getContent();
 ---
 <Layout title="rigs — propstgonz" description="My machines: hardware, OS and self-hosting setup.">
   <Header activePage="/rigs" />
@@ -12,7 +14,7 @@ import { computers } from '../data/computers';
   <main id="main" class="max-w-page mx-auto px-5 pb-16">
     <SectionHeader title="rigs" as="h1" class="mb-4" />
     <div class="flex flex-col gap-4">
-      {computers.map(pc => <PCInfo pc={pc} />)}
+      {rigs.map(pc => <PCInfo pc={pc} />)}
     </div>
   </main>
 

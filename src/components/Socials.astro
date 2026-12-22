@@ -1,6 +1,8 @@
 ---
-import { socials } from '../data/socials';
+import { getContent } from '../lib/backend';
 import SectionHeader from './SectionHeader.astro';
+
+const { socials } = await getContent();
 ---
 <section class="font-mono">
   <SectionHeader title="socials" class="mb-3" />

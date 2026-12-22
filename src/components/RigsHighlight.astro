@@ -1,9 +1,10 @@
 ---
-import { computers } from '../data/computers';
+import { getContent } from '../lib/backend';
 import SectionHeader from './SectionHeader.astro';
 
-const pc = computers[0];
+const pc = (await getContent()).rigs[0];
 ---
+{pc && (
 <a href="/rigs" class="btn-cta group">
   <div class="min-w-0">
     <SectionHeader title="rigs" rule={false} class="mb-2" />
@@ -13,3 +14,4 @@ const pc = computers[0];
   </div>
   <span class="btn-cta-arrow" aria-hidden="true">→</span>
 </a>
+)}

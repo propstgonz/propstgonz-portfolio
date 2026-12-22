@@ -1,9 +1,9 @@
 import type { APIRoute } from 'astro';
-import { getPostSummaries } from '../../lib/api';
+import { getPosts } from '../../lib/backend';
 
 export const GET: APIRoute = async () => {
   try {
-    const posts = await getPostSummaries();
+    const posts = await getPosts();
     const latest = posts.slice(0, 3).map((p) => ({
       title: p.title,
       slug: p.slug,

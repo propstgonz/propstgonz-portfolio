@@ -1,9 +1,11 @@
 ---
-import { aboutme } from '../data/aboutme';
+import { getContent } from '../lib/backend';
+
+const { about } = await getContent();
 ---
 <section class="card border-l-[3px] border-l-amber p-5 sm:p-6">
   <h2 class="sec-hd-title mb-3">philosophy</h2>
   <p class="text-sm text-text2 leading-relaxed font-mono italic max-w-[68ch]">
-    "{aboutme.philosophy}"
+    "{about.philosophy}"
   </p>
 </section>

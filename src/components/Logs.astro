@@ -1,7 +1,9 @@
 ---
-import { logs, LOGS_VISIBLE } from '../data/logs';
+import { getContent } from '../lib/backend';
 import SectionHeader from './SectionHeader.astro';
 
+const LOGS_VISIBLE = 3;
+const { logs } = await getContent();
 const visible = logs.slice(0, LOGS_VISIBLE);
 const rest = logs.slice(LOGS_VISIBLE);
 ---

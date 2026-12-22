@@ -2,10 +2,17 @@
 import Layout from '../layouts/Layout.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import { getContent } from '../lib/backend';
+
+// The header needs content: without the backend, show the 404 without it
+const hasContent = await getContent().then(
+  () => true,
+  () => false,
+);
 ---
 
 <Layout title="404 — propstgonz" noindex>
-  <Header />
+  {hasContent && <Header />}
 
   <main id="main" class="max-w-page mx-auto px-5 py-16 font-mono">
     <div class="flex flex-col items-center justify-center text-center gap-3">

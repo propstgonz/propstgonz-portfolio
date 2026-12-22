@@ -4,6 +4,9 @@ import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import Faq from '../components/Faq.astro';
 import SectionHeader from '../components/SectionHeader.astro';
+import { getContent } from '../lib/backend';
+
+await getContent();
 ---
 <Layout title="faq — propstgonz" description="Frequently asked questions.">
   <Header activePage="/faq" />

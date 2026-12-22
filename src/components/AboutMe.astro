@@ -1,13 +1,14 @@
 ---
-import { aboutme } from '../data/aboutme';
-import { tags } from '../data/tags';
+import { getContent } from '../lib/backend';
 import SectionHeader from './SectionHeader.astro';
+
+const { about, tags } = await getContent();
 ---
 <section class="font-mono">
   <SectionHeader title="about me" class="mb-3" />
 
   <p class="text-text2 text-sm leading-relaxed mb-4">
-    {aboutme.bio}
+    {about.bio}
   </p>
 
   <div class="flex flex-wrap gap-1.5">

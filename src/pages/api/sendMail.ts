@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import nodemailer from 'nodemailer';
-import { env } from '../../lib/api';
+import { env } from '../../lib/backend';
 import { resolveClientIp } from '../../lib/ip';
 
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;

@@ -1,7 +1,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import nodemailer from 'nodemailer';
-import { env } from './api';
+import { env } from './backend';
 
 const DATA_PATH = env('METRICS_FILE') ?? '/tmp/propstgonz-metrics.json';
 

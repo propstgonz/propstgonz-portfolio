@@ -1,6 +1,8 @@
 ---
-import { projects } from '../data/projects';
+import { getProjects } from '../lib/backend';
 import SectionHeader from './SectionHeader.astro';
+
+const projects = await getProjects();
 ---
 <a href="/projects" class="btn-cta group">
   <div class="min-w-0">

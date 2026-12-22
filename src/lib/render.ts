@@ -31,7 +31,11 @@ const SAFE_HTML: sanitizeHtml.IOptions = {
         ? { ...attribs, rel: 'noopener noreferrer' }
         : attribs,
     }),
-    img: (tagName, attribs) => ({ tagName, attribs: { ...attribs, loading: 'lazy' } }),
+    // without alt, screen readers read the file name out
+    img: (tagName, attribs) => ({
+      tagName,
+      attribs: { ...attribs, alt: attribs.alt ?? '', loading: 'lazy' },
+    }),
   },
   exclusiveFilter: (frame) =>
     frame.tag === 'img' && !/^https?:\/\//i.test(frame.attribs.src ?? ''),

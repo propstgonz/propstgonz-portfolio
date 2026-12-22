@@ -28,6 +28,7 @@ test('images: only http(s), lazy', () => {
   const html = renderMarkdown('![ok](https://x.test/a.png)\n\n![no](data:image/png;base64,AAAA)\n\n![no](a.png)');
   assert.match(html, /<img src="https:\/\/x\.test\/a\.png" alt="ok" loading="lazy" \/>/);
   assert.equal(html.match(/<img/g)?.length, 1);
+  assert.match(renderMarkdown('<img src="https://x.test/a.png">'), /alt=""/);
 });
 
 test('external links get rel', () => {
