@@ -1,7 +1,5 @@
-import type { ImageMetadata } from 'astro';
-
 export interface Tool {
   name: string;
-  icon: ImageMetadata;
+  icon: string;
   href?: string;
 }

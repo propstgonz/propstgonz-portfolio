@@ -1,5 +1,4 @@
 ---
-import { Image } from 'astro:assets';
 import { tools } from '../data/tools';
 import SectionHeader from './SectionHeader.astro';
 ---
@@ -18,13 +17,14 @@ import SectionHeader from './SectionHeader.astro';
             class="group h-full flex items-center gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-lg border border-b1 bg-bg/40
                    transition-colors hover:border-amber-d hover:bg-amber/5"
           >
-            <Image
+            <img
               src={tool.icon}
               alt=""
               width={32}
               height={32}
               class="w-7 h-7 sm:w-8 sm:h-8 object-contain shrink-0 grayscale-[20%] group-hover:grayscale-0 transition-[filter]"
               loading="lazy"
+              decoding="async"
             />
             <span class="text-sm text-text2 group-hover:text-text transition-colors min-w-0 leading-tight break-normal">
               {tool.name}
