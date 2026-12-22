@@ -9,10 +9,7 @@ services:
     env_file: .env
     environment:
       API_URL: http://propstgonz-backend:3000
-      COUNTER_FILE: /data/counter.json
       METRICS_FILE: /data/metrics.json
-    ports:
-      - '4321:4321'
     volumes:
       - /media/raid/database/portfolio-counter:/data
     labels:
@@ -24,6 +21,12 @@ services:
       - "traefik.http.middlewares.web-compress.compress=true"
       - "traefik.http.middlewares.no-buffer.headers.customResponseHeaders.X-Accel-Buffering=no"
       - "traefik.http.routers.web.middlewares=web-compress,no-buffer"
+      # plain http only redirects to https
+      - "traefik.http.routers.web-http.rule=Host(`propstgonz.baronette.es`)"
+      - "traefik.http.routers.web-http.entrypoints=web"
+      - "traefik.http.routers.web-http.middlewares=web-https"
+      - "traefik.http.middlewares.web-https.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.web-https.redirectscheme.permanent=true"
     networks:
       - traefik-net
 
