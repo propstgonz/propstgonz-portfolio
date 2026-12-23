@@ -45,7 +45,7 @@ function listView({ messages, used, max }: Inbox) {
       'div',
       { className: 'flex flex-col gap-1.5' },
       h('label', { className: 'panel-label', htmlFor: 'used' }, `Espacio de adjuntos: ${size(used)} de ${size(max)}`),
-      h('progress', { id: 'used', className: 'w-full h-2 accent-amber', value: used, max }),
+      h('progress', { id: 'used', className: 'panel-bar', value: used, max }),
     ),
     messages.length
       ? h(

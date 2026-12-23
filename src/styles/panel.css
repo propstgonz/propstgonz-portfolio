@@ -16,6 +16,10 @@
       font-mono text-xs text-text2 cursor-pointer hover:text-text hover:border-b3
       disabled:opacity-30 disabled:pointer-events-none aria-pressed:text-amber aria-pressed:border-amber-d;
   }
+  .panel-bar {
+    @apply appearance-none w-full h-2 rounded-full overflow-hidden bg-b1
+      [&::-webkit-progress-bar]:bg-b1 [&::-webkit-progress-value]:bg-amber [&::-moz-progress-bar]:bg-amber;
+  }
   .panel-nav {
     @apply inline-flex items-center min-h-10 px-2.5 rounded-lg font-mono text-sm text-text2 no-underline
       hover:text-text hover:bg-b1/70 aria-[current=page]:text-amber aria-[current=page]:bg-amber/10;
