@@ -1,13 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getCount } from '../../lib/backend';
 import { counterEvents } from '../../lib/counterEvents';
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
-}
+import { json } from '../../lib/proxy';
 
 async function handle(method: 'GET' | 'POST'): Promise<Response> {
   try {
