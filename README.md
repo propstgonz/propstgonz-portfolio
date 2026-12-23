@@ -22,13 +22,13 @@ with arrow keys to move around.
 | `/faq` | Frequently asked questions |
 | `/links` | Sites I like, grouped by category |
 | `/changelog` | What changed on the site |
+| `/panel` | Private panel, in Spanish, only from the LAN: edit the site and read the contact messages |
 
 ## Tech stack
 
 - **Astro 6**, `output: 'server'`, `@astrojs/node` adapter (`standalone` mode)
 - **Tailwind CSS 4** via `@tailwindcss/vite` — theme tokens and reusable
   component classes live in `src/styles/global.css` (`@theme` / `@layer components`)
-- **nodemailer** for the weekly visitor report
 - **marked** + **sanitize-html** for posts, project documentation and FAQ answers
 - **sharp** for the thumbnails of posts and projects
 - **pnpm** as the package manager
@@ -44,8 +44,8 @@ src/
   components/   one responsibility per component (see below)
   layouts/      Layout.astro — <head>, ClientRouter; Explorer.astro — the columns
   pages/        routes + API routes (src/pages/api/)
-  lib/          backend client, markdown renderer, thumbnails, visitor metrics
-  assets/       client scripts (keyboard, attachment upload, typewriter)
+  lib/          backend client, markdown renderer, thumbnails, LAN check, what counts as a visit
+  assets/       client scripts (keyboard, attachment upload, typewriter; the panel in scripts/panel/)
 public/         static files, including the stack logos (icons/stack/)
 docs/
   ARCHITECTURE.md   API routes, backend contract, security notes
@@ -73,8 +73,8 @@ island, since there's no UI framework in this project. Notable ones:
 ## Environment variables
 
 Copy `.env.example` to `.env`. `API_URL` and `API_KEY` are required: without
-a reachable backend the pages show the error page. The `SMTP_*` ones are only
-for the weekly visitor report. Full reference in `docs/ARCHITECTURE.md`.
+a reachable backend the pages show the error page. `LAN_NETWORKS` says who may
+open `/panel`; empty, nobody can. Full reference in `docs/ARCHITECTURE.md`.
 
 ## Development
 
@@ -82,7 +82,7 @@ for the weekly visitor report. Full reference in `docs/ARCHITECTURE.md`.
 corepack enable
 pnpm install
 pnpm dev
-pnpm test   # markdown renderer, thumbnails, attachment upload
+pnpm test   # markdown renderer, thumbnails, attachment upload, LAN check, visits
 ```
 
 ## Production (without Docker)
@@ -103,18 +103,20 @@ The click counter is one shared number stored by the backend. It updates live
 for every open tab via Server-Sent Events (`GET /api/counter/stream`) — click
 it on one device and watch it move on another.
 
-A separate, opt-in system tracks visits for a weekly traffic report.
-`ConsentBanner.astro` asks once per browser before anything is collected;
-declining means no IP is ever recorded, ever, for that browser — and the
-about me/FAQ IP widget stays showing "requires consent" instead of
-calling ipify.org, since handing a visitor's IP to that third party is
-its own form of collection. Accepted visits are logged to
-`/media/raid/database/portfolio-counter/metrics.json` (bind-mounted),
-and once a week `src/lib/metrics.ts` emails `METRICS_REPORT_TO` the
-unique-visitor and total-visit counts for that week — no external
-analytics service, no cron job, just a periodic check running inside the
-same Node process. See `docs/ARCHITECTURE.md`'s "Visitor metrics and
-consent" section for the full design.
+## The panel
+
+`https://propstgonz.baronette.es/panel`, from the LAN or WireGuard only (anyone
+else gets the normal 404). The user is created on the server, in the backend:
+`docker exec -it propstgonz-backend node src/create-user.ts <name>`.
+
+There you edit the content, the projects and the blog, upload images, and read,
+download and delete the messages of the contact form.
+
+## Visits
+
+Every page view is counted on the server and stored by the backend: IP, date and
+page. If the visitor accepted in the banner, also where they came from, browser,
+system and a temporary session id. The backend emails a weekly summary.
 
 This service shares the `traefik-net` Docker network with
 [propstgonz-portfolio-backend](https://github.com/propstgonz/propstgonz-portfolio-backend)
@@ -133,10 +135,7 @@ Snapshot previous image → Build → Deploy → Health check**.
 2. **Preflight** — fails fast, before wasting time on a `--no-cache`
    build, if the Docker daemon isn't reachable, `.env` doesn't exist in
    the workspace (required by `env_file: .env`), or `docker-compose.yml`
-   doesn't parse (`docker compose config -q`). Also creates
-   `/media/raid/database/portfolio-counter` on the host (idempotent — a
-   plain `mkdir -p`) so the metrics bind mount always has somewhere to
-   write.
+   doesn't parse (`docker compose config -q`).
 3. **Snapshot previous image** — if a `propstgonz-web:latest` image
    already exists on the host (i.e. this isn't the first deploy), tags
    it `propstgonz-web:rollback` before the build overwrites `:latest`.
@@ -155,20 +154,11 @@ Snapshot previous image → Build → Deploy → Health check**.
    http://127.0.0.1:4321/` for up to 30 seconds, checking from inside the
    container itself rather than curling `localhost:4321` from the Jenkins
    agent (Jenkins commonly runs containerized, so its own "localhost" is
-   not the host's — see `docs/ARCHITECTURE.md`). Two outcomes are handled
-   differently on purpose:
-   - **Container not running at all** (it started, then crashed —
-     e.g. an uncaught exception on boot): this is a real failure, not a
-     slow cold start. The pipeline retags `:rollback` back to `:latest`,
-     redeploys it with `docker compose up -d --no-build`, and fails the
-     build so the bad commit is visible without the site going down.
-   - **Container running but not yet answering HTTP 200**: informational
-     only — logged, but never fails the build, since the deploy already
-     succeeded and the container is up. This includes the backend being
-     down, since `/` then answers 500.
+   not the host's — see `docs/ARCHITECTURE.md`). If the container stops or
+   never answers 200, the pipeline retags `:rollback` back to `:latest`,
+   redeploys it with `docker compose up -d --no-build`, and fails the build.
+   `/` answers 500 while the backend is down, so that also fails the deploy.
 
 Dangling (untagged) image layers are pruned in `post { always { ... } }`
 so it runs regardless of outcome; `:latest` and `:rollback` are both
-tagged, so this never deletes the rollback candidate. Only `Preflight`,
-`Build`, and an outright `Deploy`/crashed-container failure can fail the
-pipeline — a slow-to-respond-but-running container never does.
+tagged, so this never deletes the rollback candidate. 

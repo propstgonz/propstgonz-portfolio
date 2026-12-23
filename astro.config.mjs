@@ -6,6 +6,8 @@ export default defineConfig({
   site: 'https://propstgonz.baronette.es',
   output: 'server',
   security: { checkOrigin: false },
+  // a preloaded page would be counted as a visit
+  prefetch: false,
   adapter: node({
     mode: 'standalone',
   }),

@@ -14,7 +14,7 @@ handled by that running Node process. This is required because:
 
 - the content, posts and click counter come from the backend at request
   time, with a secret key the browser must not see,
-- the contact form and the weekly report need a server.
+- the contact form, the panel and the visit count need a server.
 
 There is no client-side framework (no React/Vue/Svelte). Interactivity is
 implemented as small, self-contained `<script>` blocks scoped to individual
@@ -112,140 +112,76 @@ halfway) and any other 4xx show the server's `error` at once. An empty file is
 sent as a message without attachment.
 Pieces keep every request short, because Traefik cuts long ones at 60 s. While
 a file is going up, leaving the site makes the browser ask first.
+Both routes pass the request to the backend as it comes, without reading it into
+memory; it checks everything, limits messages per IP and sends the notice email.
 
-### `POST /api/track`
+### `GET /api/whoami`
 
-Records one visit for the weekly metrics report (see "Visitor metrics
-and consent" below). Only ever called by `ConsentBanner.astro`, and only
-after the visitor has explicitly accepted — nothing calls this route,
-and no IP is ever resolved or stored, for a visitor who declines or
-hasn't answered yet. Resolves the caller's IP with the same
-`resolveClientIp()` helper as `/api/whoami` (`src/lib/ip.ts`), records it
-via `src/lib/metrics.ts`, and returns `{ ok: true }`. Like `/api/counter`,
-requires a non-form `Content-Type` on the request for the same
-CSRF-related reason — see "Bugs found and fixed" below.
+`{ ip }` of whoever asks, never cached. The IP widget on the home page and the
+FAQ joke (`src/assets/scripts/whoami.ts`) use it. No consent is asked: it is the
+site itself telling you your own IP, with no third party.
 
-## Visitor IP widget
+## The panel (`/panel`)
 
-The `IP` widget on the homepage and the "do you know what my IP is" FAQ
-joke (`Faq.astro`'s `#client-ip` span) both call the same
-`initIpDisplay()` helper (`src/assets/scripts/whoami.ts`), which fetches
-`https://api.ipify.org?format=json` **directly from the browser**. This
-has to run client-side: a server-side call to ipify would report this
-server's own public IP, not the visitor's, since ipify only ever sees
-whoever's TCP connection reaches it. There used to be an `/api/whoami`
-route that resolved the IP server-side from proxy headers instead (no
-third-party call at all) — that worked correctly in production behind
-Traefik, but returned a loopback address in local dev with no reverse
-proxy in front to set those headers. It was replaced with the direct
-client-side ipify call so the widget behaves the same way in every
-environment. The route itself is still there (`resolveClientIp()` in
-`src/lib/ip.ts`, shared with `/api/track` below) — just no longer wired
-into the IP widget's own display logic.
+One page (`src/pages/panel.astro`) drawn in the browser by
+`src/assets/scripts/panel/`, with no framework:
 
-`initIpDisplay()` is gated behind the same consent as `/api/track` (see
-"Visitor metrics and consent" below): it checks `localStorage`'s
-`propstgonz-consent` before calling ipify at all, and shows "requires
-consent" instead if the visitor hasn't accepted. This isn't about this
-site's own server — it never sees this call — but handing the visitor's
-IP to a third party (ipify.org) is still a form of IP collection, so it
-waits for the same explicit accept rather than firing unconditionally on
-every page load regardless of what the visitor chose.
+| File | What it does |
+|---|---|
+| `main.ts` | Menu, which screen each `#address` shows, unsaved changes |
+| `api.ts` | Every request; an expired session asks to log in and repeats it |
+| `fields.ts` | Draws forms from `GET /admin/schema`: a new field in the backend needs nothing here |
+| `views.ts` | Content sections, posts and projects |
+| `messages.ts` | Contact messages |
+| `editor.ts`, `dom.ts` | The save bar; small helpers |
 
-## Visitor metrics and consent
+Server side:
 
-`ConsentBanner.astro`, included once in `Layout.astro` so it's present
-on every page, gates all visitor tracking behind an explicit opt-in — a
-bottom banner asking to log the visitor's IP and visit count for basic
-traffic stats. The choice is remembered in `localStorage`
-(`propstgonz-consent`) so it's asked at most once per browser:
+- `src/pages/api/panel/[...path].ts`: `/api/panel/x` is `/admin/x` in the
+  backend. `login` keeps the session token in the `__Host-panel` cookie
+  (HttpOnly, Secure, SameSite=Strict, 12 h); the page's JavaScript never sees it.
+- `src/pages/api/panel/preview.ts`: markdown to the same safe HTML the site shows.
+- `src/lib/backpressure.ts`: Astro does not wait for a slow browser when it
+  writes a response, which would put a 3 GB download in memory. This does.
 
-- **Accept** → calls `POST /api/track` for this visit, and every visit
-  after, without asking again. The IP widget (previous section) also
-  starts resolving and displaying the visitor's IP from this point on.
-- **Decline** → never calls `/api/track`, ever, for that browser. No IP
-  is resolved or stored for a visitor who declines — the route simply
-  never runs. The IP widget stays showing "requires consent" instead of
-  calling ipify.org.
+### Who can reach it
 
-Both buttons dispatch a `propstgonz:consent-changed` `CustomEvent` on
-`window` after recording the choice, so any IP widget already on screen
-updates immediately instead of only taking effect on the next
-navigation — `IP.astro` and `Faq.astro` both listen for it alongside
-their usual `astro:page-load` re-init.
+`src/middleware.ts` answers any route under `/panel` or `/api/panel` with the
+normal 404 unless the IP is in `LAN_NETWORKS` (`src/lib/ip.ts`). It checks the
+route Astro is about to run, so no spelling of the URL gets around it. The IP is
+the one Traefik adds to `X-Forwarded-For`. **After deploying, open `/panel` from
+mobile data and check it is a 404**: if Traefik saw a private address for
+outside visitors (Docker NAT), everybody would look like the LAN. The panel's
+`.js` and `.css` files are public, like the rest of the repo; they hold no data.
 
-The banner's script binds tracking to `astro:page-load`, so every page a
-visitor opens is recorded, not just the first. An earlier version ran the
-tracking call once at module scope instead, specifically to avoid counting
-one visitor browsing several pages as several "visits" — but that also
-meant no per-page data existed at all, which is what the weekly report now
-reports on. Both numbers are kept instead: a random session id is stored in
-`sessionStorage` and sent with every call, so `sessions` still counts one
-per browser session while `page views` counts each page.
+Every change in `/api/panel` needs the site's own `Origin`. Panel responses are
+`no-store`, `noindex`, `no-referrer` and cannot be framed; the whole site sends
+`nosniff`, `X-Frame-Options: DENY` and a `Referrer-Policy`.
 
-### What is collected
+## Visits and consent
 
-Everything below is sent only after the visitor accepts, and none of it
-leaves the server. The banner text lists all of it, and it must be kept in
-sync with this list — collecting anything the banner does not name breaks
-the promise the visitor agreed to.
+`src/middleware.ts` counts on the server every `GET` that returns a `200` HTML
+page, except the panel and preloads, and posts it to the backend's `/visits`
+without delaying the page. Astro's prefetch is off so it does not inflate the
+numbers.
 
-| Field | Source | Notes |
-| --- | --- | --- |
-| `ip` | `X-Forwarded-For` via `resolveClientIp` | Masked to the first two octets in the report |
-| `path` | Client | Capped at 200 chars, forced to start with `/` |
-| `referrer` | Client | Reduced to a bare hostname; the site's own host is marked `internal` and left out of the arrivals breakdown, so "direct" means a genuine no-referrer arrival rather than internal navigation |
-| `browser` / `os` | `User-Agent` header | Coarse buckets only, parsed server-side |
-| `session` | `sessionStorage` random id | Capped at 64 chars, stripped to `[\w-]` |
+| Sent | When |
+|---|---|
+| IP, path (no query), whether it is the LAN | Always |
+| User-agent | Always, only to spot bots: the backend never stores it |
+| Referrer, session id, and so browser and OS | Only if the visitor accepted |
 
-`path`, `referrer` and `session` come from the client and are therefore
-untrusted: `/api/track` length-caps and sanitises all three before they
-reach the metrics file, so a crafted request cannot bloat that file or
-inject arbitrary text into the report email.
+The banner (`ConsentBanner.astro`) keeps the answer in the `propstgonz-consent`
+cookie (12 months), because the server reads it. With `accepted`, the server
+sets `propstgonz-session` (HttpOnly, gone when the browser closes); otherwise it
+deletes it. Any element with `data-open-consent` opens the banner again. The
+banner text promises exactly the table above: change one, change the other.
 
-### Storage and the weekly report
-
-`src/lib/metrics.ts` persists to a JSON file (`METRICS_FILE`, in a
-bind-mounted directory — see `docker-compose.yml`) with three parts:
-
-- `perIp` — a count plus first-seen and last-seen timestamps per IP.
-  `firstSeen` is what distinguishes a new visitor from a returning one.
-- `log` — every page view since the last weekly report, cleared once that
-  report is actually sent.
-- `previous` — the previous week's totals, kept only so the report can show
-  a week-over-week change.
-
-Both `log` and `perIp` are bounded (20000 entries and 5000 IPs, and `perIp`
-entries expire after 180 days). Without those caps the file grows without
-limit, which combined with a spoofable client IP was a disk-exhaustion
-vector.
-
-A `setInterval` inside that module, started as a side effect the first time
-it is imported, checks hourly whether 7 days have passed since
-`lastReportAt`. When they have, it emails `METRICS_REPORT_TO` (via
-`nodemailer` and the `SMTP_*` settings) a plain-text report:
-totals, new vs returning, top pages, referrers, browser/OS, a per-weekday
-bar chart and the most frequent repeat visitors. It then clears `log` and
-resets `lastReportAt`, so the next report only covers the week that just
-elapsed. If sending fails for any reason, `log` and `lastReportAt` are left
-untouched and the next hourly check retries with the same data rather than
-silently losing a week's numbers.
-
-That module is imported **lazily**, not at server startup. An earlier
-version of this document claimed Astro's Node adapter loads every route
-module up front to build its routing manifest; that is not what the built
-output does — route chunks are imported on first use, so the timer only
-starts once `/api/track` is first hit after a restart. This was verified by
-booting the built server with a `lastReportAt` backdated 8 days: no report
-was sent until a tracking request arrived, at which point it fired
-immediately. The practical effect is benign — a week with no consenting
-visitors has an empty `log` and nothing worth reporting anyway — but the
-report is checked on traffic, not on a wall clock, and anything that needs
-to run without traffic cannot live here.
-
-No external cron, no extra container — just a periodic check against the
-same JSON file every visit already writes to, living for as long as the
-Node process does.
+The page where somebody accepts was already counted without details, so on
+Accept the banner calls `POST /api/consent` with `{ path, referrer }`. It only
+acts for the site's own `Origin` and with the cookie at `accepted`: it sets the
+session cookie as the middleware does and the backend's `/visits/consent` fills
+in that visit.
 
 ## The backend
 
@@ -263,11 +199,14 @@ reached over the internal Docker network (`API_URL`). Every request carries
 | `GET /posts/:slug` | `/posts/[slug]` (markdown body; 404 → back to `/blog`) |
 | `GET`, `POST /counter` | `/api/counter` |
 | `POST /contact`, `PUT /contact/:id/file` | `/api/contact` |
+| `POST /visits` | the middleware |
+| `POST /visits/consent` | `/api/consent` |
+| `POST /login`, `/admin/*` | the panel |
 
 ### Cache and failures
 
 Reads are kept in memory for 5 seconds, so the several components of one page
-cause a single request. Each read has a 3 s limit. If the backend fails, the
+cause a single request. Saving in the panel expires them at once. Each read has a 3 s limit. If the backend fails, the
 last good answer is served, however old it is. With nothing cached (just after
 a restart, or a post nobody had opened) the page answers 500 with
 `src/pages/500.astro`, which depends on nothing. The 404 page is shown without
@@ -306,10 +245,8 @@ on `document`, once.
 `Avatar.astro` and `Typewriter.astro` are the deliberate exception: they are
 marked `transition:persist` in `Explorer.astro`, so their running state (the
 typewriter, the avatar video) survives across pages. `ConsentBanner.astro` is
-persisted the same way in `Layout.astro`, for a different reason: it needs its
-tracking check to run exactly once per browser session (see "Visitor metrics
-and consent" above), and an undecided visitor who clicks a link keeps seeing
-the same banner.
+persisted the same way in `Layout.astro`, so an undecided visitor who clicks a
+link keeps seeing the same banner.
 
 The columns are named after what they hold (`transition:name="c-projects"`),
 so entering a folder slides the middle column to the left.
@@ -339,9 +276,8 @@ its tokens and classes rather than arbitrary values.
   `prefers-reduced-motion` block that disables animations and view
   transitions; the typewriter then shows a static line and the avatar video
   never loads.
-- **Shared consent constants.** `src/lib/consent.ts` exports the
-  `localStorage` key and the `consent-changed` event name used by
-  `ConsentBanner.astro` and `whoami.ts`, so the two can't drift apart.
+- **Shared cookie names.** `src/lib/consent.ts`, used by the banner and the
+  middleware. `src/styles/panel.css` holds what only the panel uses.
 - **Build date.** The footer's "last rebuild" used to evaluate `new Date()`
   on every SSR request, so it always showed today. It is now injected once
   at build time through Vite `define` (`import.meta.env.BUILD_DATE` in
@@ -360,9 +296,7 @@ See `.env.example` for the full list. Summary:
 | Variable | Used by | Required |
 |---|---|---|
 | `API_URL`, `API_KEY` | `src/lib/backend.ts` | Yes — Docker sets `API_URL`; the key must match the backend's |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | Weekly report | Only for the report |
-| `METRICS_FILE` | `/api/track`, weekly report | No — falls back to a tmp path locally; Docker sets it to the bind-mounted host path in production |
-| `METRICS_REPORT_TO` | Weekly report (`src/lib/metrics.ts`) | No — visits still get recorded for consenting visitors, the weekly email just never sends without it |
+| `LAN_NETWORKS` | Who may open `/panel`, and which visits count as LAN. Comma separated, such as `192.168.0.0/16,10.0.0.0/8`. Do not include Docker's own network | No — empty or with a mistake, nobody can open the panel |
 
 ## Docker & the pnpm `onlyBuiltDependencies` fix
 
@@ -402,9 +336,8 @@ should never leave the site down**. Two things make that possible:
    host to fall back to, right up until the moment a new one is confirmed
    working.
 
-If `docker compose up` fails outright, or the container starts and then
-exits before the health check's first successful poll, the pipeline
-re-tags `:rollback` back onto `:latest` and runs
+If `docker compose up` fails outright, or the site does not answer 200 within
+about 30 s, the pipeline re-tags `:rollback` back onto `:latest` and runs
 `docker compose up -d --no-build` — which reuses the already-tagged image
 instead of rebuilding — then fails the build. The net effect: the commit
 that broke things is clearly marked as failed in Jenkins, but the site
@@ -419,42 +352,21 @@ there's only one host and one container, downtime during the brief
 purely "don't stay down because of a bad commit," not zero-downtime
 deploys.
 
-### Why "crashed" and "slow to respond" are handled differently
+### The health check
 
-The health check stage distinguishes two states that look similar from
-the outside but mean very different things:
-
-- **The container process exited.** Checked via
-  `docker inspect -f '{{.State.Running}}'`. This can only mean the app
-  itself failed to start — a thrown exception during boot, a missing
-  required env var, a port already in use inside the container. There is
-  nothing to wait for; retrying the HTTP probe would just fail forever.
-  This triggers rollback.
-- **The container is running but hasn't answered a request yet.** This
-  covers a slow cold start or a brief moment where the Node process is up
-  but not yet listening. The container is confirmed alive, so there's no
-  reason to treat this as a failed deploy — it's logged as a warning
-  (with the last 80 lines of container logs attached for whoever looks at
-  the build) and the pipeline continues to `SUCCESS`.
-
-The probe itself runs as `docker exec propstgonz-web wget ...
+The probe runs as `docker exec propstgonz-web wget ...
 http://127.0.0.1:4321/` — from *inside* the container — rather than
 curling `localhost:4321` from the Jenkins agent. Jenkins commonly runs
 containerized itself, in which case its own "localhost" is a different
 network namespace from the host's (and `docker-compose.yml` publishes no port), so a
 plain `curl` from the agent would never reach the site no matter how healthy
-the deploy is. `docker exec` sidesteps that entirely: it goes through the
-same Docker socket every other `docker` command in this pipeline already
-uses, and always lands inside the target container's own network
-namespace regardless of where Jenkins itself happens to run.
+the deploy is.
 
-Conflating these two in an earlier version of this pipeline (a single
-`curl -sf ... || exit 1` after a fixed `sleep 10`) is what used to mark
-genuinely successful deploys as failed on a slow cold start, while
-providing no actual recovery for the case that matters — a container that
-crashed outright.
+`/` answers 500 while the backend is down, so deploy the backend first.
 
 ## Bugs found and fixed after the first production deploy
+
+History: some routes and files named here no longer exist.
 
 These were found by actually cloning and reading
 [propstgonz-portfolio-backend](https://github.com/propstgonz/propstgonz-portfolio-backend)

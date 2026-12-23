@@ -1,4 +1,5 @@
 import type { Content, Post, PostSummary, Project, ProjectDetail } from '../types/content';
+import type { Visit } from './visits';
 
 export function env(key: string): string | undefined {
   const fromProcess = typeof process !== 'undefined' ? process.env?.[key] : undefined;
@@ -77,15 +78,25 @@ export async function getCount(method: 'GET' | 'POST' = 'GET'): Promise<number> 
   return ((await res.json()) as { count: number }).count;
 }
 
-/** Hands the contact form to the backend without reading it. */
-export function sendContact(body: ReadableStream | null, headers: Record<string, string>) {
-  return call('/contact', {
-    method: 'POST',
-    body,
-    headers,
-    // needed to send a stream
-    duplex: 'half',
-    // a 25MB attachment plus SMTP takes longer than a read
-    signal: AbortSignal.timeout(60_000),
-  } as RequestInit);
+// The panel and the contact form pass their own requests (and their own time limit)
+export { call };
+
+/** After a change from the panel the site must show it at once. */
+export function clearCache(): void {
+  // expired, not deleted: the last good answer is still there if the backend fails
+  for (const entry of saved.values()) entry.until = 0;
+  loading.clear();
 }
+
+async function post(path: string, body: unknown): Promise<void> {
+  const res = await call(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Backend ${path} answered ${res.status}`);
+}
+
+export const sendVisit = (visit: Visit) => post('/visits', visit);
+/** The details of a page view already sent, for a visitor who has just accepted. */
+export const sendConsent = (details: Record<string, unknown>) => post('/visits/consent', details);
