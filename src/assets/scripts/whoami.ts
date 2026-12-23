@@ -1,16 +1,10 @@
-import { CONSENT_KEY, CONSENT_EVENT } from '../../lib/consent';
-
 export async function initIpDisplay(elementId: string) {
   const el = document.getElementById(elementId);
   if (!el) return;
 
-  if (localStorage.getItem(CONSENT_KEY) !== 'accepted') {
-    el.textContent = 'requires consent';
-    return;
-  }
-
   try {
-    const res = await fetch('https://api.ipify.org?format=json');
+    // the site itself telling you your IP: no third party, so no consent needed
+    const res = await fetch('/api/whoami');
     const data = (await res.json()) as { ip: string };
     el.textContent = data.ip;
   } catch {
@@ -20,5 +14,4 @@ export async function initIpDisplay(elementId: string) {
 
 export function bindIpDisplay(elementId: string) {
   document.addEventListener('astro:page-load', () => initIpDisplay(elementId));
-  window.addEventListener(CONSENT_EVENT, () => initIpDisplay(elementId));
 }
