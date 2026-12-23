@@ -6,7 +6,8 @@ import { renderMarkdown } from '../../lib/render';
 import { thumbSrc } from '../../lib/thumbs';
 
 const { slug } = Astro.params;
-if (!slug) return Astro.redirect('/blog');
+// the backend's slugs: anything else (such as %2e, a "." in its URL) is not worth asking for
+if (!slug || !/^[\p{L}\p{M}\p{N}_-]+$/u.test(slug)) return Astro.redirect('/blog');
 
 // No try/catch: with the backend down this must be the 500 page, not a redirect
 const [post, site] = await Promise.all([getPost(slug), loadSite()]);
