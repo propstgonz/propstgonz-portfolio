@@ -52,6 +52,8 @@ document.addEventListener('keydown', (e) => {
   if (target.closest('input, textarea, select, summary, #view')) return;
 
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    // on a phone the list is hidden outside /: the arrows scroll the page
+    if (!list()[0]?.checkVisibility()) return;
     e.preventDefault();
     return choose(e.key === 'ArrowDown' ? 1 : -1);
   }

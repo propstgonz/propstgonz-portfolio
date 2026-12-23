@@ -130,6 +130,8 @@ const { as } = Astro.props;
       submit.disabled = true;
       await send();
       submit.disabled = false;
+      // disabling dropped the focus: with it on the page, an arrow would leave it
+      if (document.activeElement === document.body) submit.focus();
     });
   }
 
