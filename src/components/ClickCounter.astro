@@ -37,12 +37,21 @@
     }
   }
 
+  const RETRY_MS = 5000;
   let liveSource: EventSource | null = null;
+  let retry = 0;
 
   function connectLive() {
     if (liveSource) return;
 
     liveSource = new EventSource('/api/counter/stream');
+    liveSource.onerror = () => {
+      // a dropped connection comes back by itself; after a 502 or 503 it stays closed
+      if (liveSource?.readyState !== EventSource.CLOSED) return;
+      liveSource = null;
+      clearTimeout(retry);
+      retry = window.setTimeout(connectLive, RETRY_MS);
+    };
     liveSource.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
@@ -55,6 +64,7 @@
   // A page left behind stays in the browser's memory with its connection open, and there
   // are only six per site over HTTP/1.1: close it, and open it again on "back"
   window.addEventListener('pagehide', () => {
+    clearTimeout(retry);
     liveSource?.close();
     liveSource = null;
   });
