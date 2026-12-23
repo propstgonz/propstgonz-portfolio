@@ -48,9 +48,12 @@ is in a field, a `summary` or the right column), keeps the scroll of each
 column between pages and marks the section being read in the documentation.
 Where `→` and `←` lead is decided on the server (`data-enter`, `data-up`).
 
-Between 721 and 1040 px the left column is hidden. Up to 720 px there is one
-column: `/` shows the home list, then philosophy and contact, then about me;
-every other page shows only its content and a "go up" button.
+Between 721 and 1040 px there are two columns: about me goes under the home
+list, and on the pages that have no about me the left column is hidden. Up to
+720 px there is one column: `/` shows the home list, then philosophy and
+contact, then about me; every other page shows only its content and a "go up"
+button. There the consent banner, while it is open, takes its own room below
+the site instead of covering it.
 
 ## Thumbnails (`GET /thumb/[slug]`)
 
@@ -62,6 +65,7 @@ comes from the backend, looked up by slug (`?project` for projects); nothing
 the visitor sends is fetched. `?v=` changes with the picture, so browsers keep
 it for a day. If anything fails, it redirects to the original. Pictures that
 are files of this site (`/img/...`, `/icons/...`) are used directly.
+The post page itself shows the original cover under the title.
 
 ## Server routes (`src/pages/api/`)
 
@@ -177,7 +181,7 @@ numbers.
 
 | Sent | When |
 |---|---|
-| IP, path (no query), whether it is the LAN | Always |
+| A random id of this page view, IP, path (no query), whether it is the LAN | Always |
 | User-agent | Always, only to spot bots: the backend never stores it |
 | Referrer, session id, and so browser and OS | Only if the visitor accepted |
 
@@ -187,11 +191,14 @@ sets `propstgonz-session` (HttpOnly, gone when the browser closes); otherwise it
 deletes it. Any element with `data-open-consent` opens the banner again. The
 banner text promises exactly the table above: change one, change the other.
 
-The page where somebody accepts was already counted without details, so on
-Accept the banner calls `POST /api/consent` with `{ path, referrer }`. It only
-acts for the site's own `Origin` and with the cookie at `accepted`: it sets the
-session cookie as the middleware does and the backend's `/visits/consent` fills
-in that visit.
+The page where somebody accepts was already counted without details. The id of
+that visit is in the page (`<meta name="visit">`, new on every navigation), so
+on Accept the banner calls `POST /api/consent` with `{ visit, referrer }`,
+without keeping anything in the browser before. It only acts for the site's own
+`Origin` and with the cookie at `accepted`: it sets the session cookie as the
+middleware does, adds the IP and the user-agent, and the backend's
+`/visits/consent` fills in that visit and no other (same IP, last hour). Two
+people behind one IP cannot fill in each other's.
 
 ## The backend
 

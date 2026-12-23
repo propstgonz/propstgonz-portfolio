@@ -14,6 +14,7 @@ export function isPageView(request: Request, response: Response, routePattern: s
 }
 
 export interface Visit {
+  id: string;
   ip: string;
   path: string;
   lan: boolean;
@@ -29,6 +30,7 @@ export interface Visit {
  * spot bots, the backend never stores it). The consent banner promises exactly this.
  */
 export function visitOf(
+  id: string,
   request: Request,
   url: URL,
   ip: string,
@@ -36,6 +38,7 @@ export function visitOf(
   session: string | undefined,
 ): Visit {
   const visit: Visit = {
+    id,
     ip,
     path: url.pathname.slice(0, 200),
     lan,

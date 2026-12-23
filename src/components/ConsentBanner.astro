@@ -65,7 +65,10 @@
       fetch('/api/consent', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ path: location.pathname, referrer: document.referrer }),
+        body: JSON.stringify({
+          visit: document.querySelector<HTMLMetaElement>('meta[name=visit]')?.content,
+          referrer: document.referrer,
+        }),
         // still sent if the visitor moves on at once
         keepalive: true,
       });

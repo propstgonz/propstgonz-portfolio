@@ -11,7 +11,7 @@ export const POST: APIRoute = async ({ request, url, cookies, clientAddress }) =
   try {
     await sendConsent({
       ip: resolveClientIp({ request, clientAddress }),
-      path: body?.path,
+      visit: body?.visit,
       referrer: body?.referrer,
       userAgent: request.headers.get('user-agent') ?? '',
       session: startSession(cookies),

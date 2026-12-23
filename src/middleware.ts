@@ -28,6 +28,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // routePattern is the route Astro is about to run, so no spelling of the URL gets around this
   const panel = isPanelRoute(routePattern);
   const hidden = panel && !lan;
+  // before next(): the layout writes it in the page
+  context.locals.visit = crypto.randomUUID();
 
   // Forms from another site are refused everywhere; in the panel, every change.
   // A hidden panel only gets the check every other page has, so it cannot be told apart
@@ -67,7 +69,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (cookies.get(CONSENT_COOKIE)?.value === 'accepted') session = startSession(cookies);
     else if (cookies.has(SESSION_COOKIE)) cookies.delete(SESSION_COOKIE, { path: '/' });
     // not awaited: a slow or broken backend must not delay the page
-    sendVisit(visitOf(request, url, ip, lan, session)).catch((err) => {
+    sendVisit(visitOf(context.locals.visit, request, url, ip, lan, session)).catch((err) => {
       console.error('[visits]', err.message);
     });
   }

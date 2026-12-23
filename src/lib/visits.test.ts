@@ -27,14 +27,16 @@ test('panel routes', () => {
 test('without a session only the IP and the page are sent (plus the user-agent)', () => {
   const request = get({ referer: 'https://other.test/', 'user-agent': 'UA' });
   const url = new URL(request.url);
-  assert.deepEqual(visitOf(request, url, '203.0.113.7', false, undefined), {
+  assert.deepEqual(visitOf('id-1', request, url, '203.0.113.7', false, undefined), {
+    id: 'id-1',
     ip: '203.0.113.7',
     path: '/blog',
     lan: false,
     consent: false,
     userAgent: 'UA',
   });
-  assert.deepEqual(visitOf(request, url, '203.0.113.7', false, 'abc'), {
+  assert.deepEqual(visitOf('id-1', request, url, '203.0.113.7', false, 'abc'), {
+    id: 'id-1',
     ip: '203.0.113.7',
     path: '/blog',
     lan: false,

@@ -53,7 +53,7 @@ export function mayAddDetails(request: Request, url: URL, cookies: AstroCookies)
   return (
     isSameOrigin(request, url) &&
     cookies.get(CONSENT_COOKIE)?.value === 'accepted' &&
-    // a path and a referrer: anything longer is not from the banner
+    // a visit id and a referrer: anything longer is not from the banner
     !bodyRefusal(request, 4096)
   );
 }
