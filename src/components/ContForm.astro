@@ -10,18 +10,19 @@ const { as } = Astro.props;
 <section>
   <SectionHeader title="reach me" as={as} />
 
+  {/* the limits of the backend (MAX_* in its contact.ts) */}
   <form id="contact-form" class="contact">
     <label>
       Name
-      <input name="name" type="text" autocomplete="name" required class="field" />
+      <input name="name" type="text" autocomplete="name" required maxlength="100" class="field" />
     </label>
     <label>
       Email
-      <input name="email" type="email" autocomplete="email" required class="field" />
+      <input name="email" type="email" autocomplete="email" required maxlength="254" class="field" />
     </label>
     <label class="wide">
       Message
-      <textarea name="message" required class="field"></textarea>
+      <textarea name="message" required maxlength="5000" class="field"></textarea>
     </label>
     <label class="wide">
       Attachment, optional, up to 3 GB
