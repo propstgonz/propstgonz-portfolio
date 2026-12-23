@@ -38,7 +38,8 @@ project, rig or post) it is.
 | `/projects/[slug]`, `/rigs/[id]`, `/posts/[slug]` | home list | the folder | the item |
 | `/projects/[slug]/docs` | projects | the `##` titles | the documentation |
 
-An unknown project or rig is a 404; an unknown post redirects to `/blog`;
+An unknown project or rig is a 404; an unknown post, or a slug that is not
+letters, numbers, `-` and `_`, redirects to `/blog`;
 `/projects/[slug]/docs` without documentation redirects to the project.
 
 They are ordinary links and work without JavaScript. On top of that,
@@ -107,14 +108,15 @@ instead of sitting in Traefik's response buffer until it fills up.
 
 `ContForm.astro` first sends `{ name, email, message, file?: { name, size } }`
 as JSON to `POST /api/contact`, which answers `201 { id, uploadToken? }`. The
-attachment (up to 3 GB) then goes to `PUT /api/contact/:id/file` in 4 MB
+attachment (up to 3 GB) then goes to `PUT /api/contact/:id/file` in 2 MB
 pieces (`src/assets/scripts/upload.ts`), with `x-upload-token` and
 `x-offset`; the answer `{ received, done }`, or `409 { received }`, says where
 to go on from. No answer, `429` (the previous piece is still running) and 5xx
 are retried for over 70 s, waiting longer each time; `507` (no room, also
 halfway) and any other 4xx show the server's `error` at once. An empty file is
 sent as a message without attachment.
-Pieces keep every request short, because Traefik cuts long ones at 60 s. While
+Pieces keep every request short, because Traefik cuts long ones at 60 s (2 MB
+get through from 0.3 Mbps up; the server accepts pieces of up to 4 MB). While
 a file is going up, leaving the site makes the browser ask first.
 Both routes pass the request to the backend as it comes, without reading it into
 memory; it checks everything, limits messages per IP and sends the notice email.
@@ -289,7 +291,7 @@ its tokens and classes rather than arbitrary values.
   pattern. It is an `h2` by default and `as="h1"` for the title of the right
   column, so every page has exactly one `h1`.
 - **Accessibility baseline.** One global `:focus-visible` outline, a skip
-  link to `#main` (every page's `<main>` carries that id), and a
+  link to `#view`, the content (the right column; the error pages' `<main>`), and a
   `prefers-reduced-motion` block that disables animations and view
   transitions; the typewriter then shows a static line and the avatar video
   never loads.
