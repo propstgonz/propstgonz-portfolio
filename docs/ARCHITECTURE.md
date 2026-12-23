@@ -106,7 +106,10 @@ as JSON to `POST /api/contact`, which answers `201 { id, uploadToken? }`. The
 attachment (up to 3 GB) then goes to `PUT /api/contact/:id/file` in 4 MB
 pieces (`src/assets/scripts/upload.ts`), with `x-upload-token` and
 `x-offset`; the answer `{ received, done }`, or `409 { received }`, says where
-to go on from. A failed piece is retried 5 times, waiting longer each time.
+to go on from. No answer, `429` (the previous piece is still running) and 5xx
+are retried for over 70 s, waiting longer each time; `507` (no room, also
+halfway) and any other 4xx show the server's `error` at once. An empty file is
+sent as a message without attachment.
 Pieces keep every request short, because Traefik cuts long ones at 60 s. While
 a file is going up, leaving the site makes the browser ask first.
 

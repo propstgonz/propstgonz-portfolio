@@ -1,6 +1,7 @@
 // Sends an attachment of the contact form in pieces: long requests are cut at 60 s
 const CHUNK_BYTES = 4 * 1024 * 1024;
-const RETRIES = 5;
+// waits of 1, 2, 4, 8 and then 16 seconds, until they add up to more than this
+const PATIENCE_S = 70;
 
 const pause = (ms: number, signal: AbortSignal) =>
   new Promise<void>((done, cancel) => {
@@ -19,13 +20,15 @@ export async function uploadFile(
   token: string,
   signal: AbortSignal,
   onProgress: (sent: number) => void,
-  firstWaitMs = 1000,
+  secondMs = 1000, // shorter in the tests
 ): Promise<void> {
   let offset = 0;
-  let failures = 0;
+  let tries = 0;
+  let waited = 0;
 
   while (offset < file.size) {
-    let problem = 'error sending, try again later';
+    let status = 0; // stays 0 when there is no answer
+    let data: { received?: number; error?: string } = {};
     try {
       const res = await fetch(url, {
         method: 'PUT',
@@ -37,22 +40,27 @@ export async function uploadFile(
         body: file.slice(offset, offset + CHUNK_BYTES),
         signal,
       });
-      const data = await res.json();
-      if (res.ok) {
-        offset = data.received;
-        failures = 0;
-        onProgress(offset);
-        continue;
-      }
-      // 409: the server has a different amount. It counts as a failure so it can't loop forever
-      if (res.status === 409) offset = data.received;
-      problem = data.error || problem;
+      status = res.status;
+      data = await res.json();
     } catch (err) {
       if (signal.aborted) throw err;
     }
 
-    if (++failures > RETRIES) throw new Error(problem);
-    // 1, 2, 4, 8 and 16 seconds
-    await pause(firstWaitMs * 2 ** (failures - 1), signal);
+    // 200, or 409: the server has a different amount. Either way, go on from there
+    if ((status === 200 || status === 409) && typeof data.received === 'number' && data.received !== offset) {
+      offset = data.received;
+      tries = waited = 0;
+      onProgress(offset);
+      continue;
+    }
+
+    // Any other 4xx, or 507 (no room), won't change by asking again. 429 means another
+    // piece of this message is still on its way, so that one is worth waiting for.
+    const final = status === 507 || (status >= 400 && status < 500 && status !== 409 && status !== 429);
+    if (final || waited >= PATIENCE_S) throw new Error(data.error || 'error sending, try again later');
+
+    const wait = Math.min(2 ** tries++, 16);
+    waited += wait;
+    await pause(wait * secondMs, signal);
   }
 }
