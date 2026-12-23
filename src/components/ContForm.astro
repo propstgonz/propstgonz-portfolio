@@ -24,10 +24,13 @@ const { as } = Astro.props;
       Message
       <textarea name="message" required maxlength="5000" class="field"></textarea>
     </label>
-    <label class="wide">
-      Attachment, optional, up to 3 GB
-      <input name="file" type="file" class="field" />
-    </label>
+    <div class="wide flex flex-wrap items-end gap-2">
+      <label class="grow basis-56 min-w-0">
+        Attachment, optional, up to 3 GB
+        <input name="file" type="file" class="field" />
+      </label>
+      <button type="button" class="btn-secondary" data-remove hidden>Remove file</button>
+    </div>
 
     <div class="wide progress" data-upload hidden>
       <label for="cf-progress">Uploading attachment <span data-percent></span></label>
@@ -66,6 +69,8 @@ const { as } = Astro.props;
     const box = form.querySelector<HTMLElement>('[data-upload]')!;
     const bar = box.querySelector('progress')!;
     const percent = box.querySelector<HTMLElement>('[data-percent]')!;
+    const input = form.querySelector<HTMLInputElement>('[type=file]')!;
+    const remove = form.querySelector<HTMLButtonElement>('[data-remove]')!;
 
     const say = (text: string, color = '') => {
       status.textContent = text;
@@ -126,11 +131,25 @@ const { as } = Astro.props;
 
     box.querySelector('[data-cancel]')!.addEventListener('click', () => uploading?.abort());
 
+    // only with a file to remove, and not while it is being sent
+    const showRemove = () => {
+      remove.hidden = submit.disabled || !input.files?.length;
+    };
+    input.addEventListener('change', showRemove);
+    remove.addEventListener('click', () => {
+      input.value = '';
+      say('');
+      showRemove();
+      input.focus();
+    });
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       submit.disabled = true;
+      showRemove();
       await send();
       submit.disabled = false;
+      showRemove();
       // disabling dropped the focus: with it on the page, an arrow would leave it
       if (document.activeElement === document.body) submit.focus();
     });
