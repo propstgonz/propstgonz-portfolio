@@ -10,26 +10,18 @@
     <div class="card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4 shadow-pop">
       <p class="flex-1 min-w-0 font-mono text-sm text-text2 leading-relaxed">
         <span class="text-amber font-semibold">$ ./privacy.sh</span>
-        — this site would like to log your IP, the pages you open, the
-        site you arrived from, and your browser and OS, just to keep
-        basic traffic stats (visits/week, unique visitors, popular
-        pages). No ads, nothing sold, and these stats stay on my own
-        server. Decline and none of that happens — you won't be asked
-        again.
+        — every visit to this site is logged: your full IP, the date and
+        the page. If you accept, I also keep the site you came from, your
+        browser and OS, and a temporary id that groups the pages of one
+        visit. It's deleted from my server 12 months after your last
+        visit, I get a weekly summary by email, and nobody else gets it.
+        Decline and only the first part is kept.
       </p>
       <div class="flex gap-2 shrink-0 max-sm:[&>button]:flex-1">
-        <button
-          id="consent-decline"
-          type="button"
-          class="btn-secondary"
-        >
+        <button type="button" class="btn-secondary" data-consent="declined">
           Decline
         </button>
-        <button
-          id="consent-accept"
-          type="button"
-          class="btn-primary"
-        >
+        <button type="button" class="btn-primary" data-consent="accepted">
           Accept
         </button>
       </div>
@@ -38,62 +30,34 @@
 </div>
 
 <script>
-  import { CONSENT_KEY, CONSENT_EVENT } from '../lib/consent';
+  import { CONSENT_COOKIE } from '../lib/consent';
 
-  const SESSION_KEY = 'propstgonz-session';
+  const banner = () => document.getElementById('consent-banner');
 
-  function sessionId() {
-    try {
-      let id = sessionStorage.getItem(SESSION_KEY);
-      if (!id) {
-        id = crypto.randomUUID();
-        sessionStorage.setItem(SESSION_KEY, id);
-      }
-      return id;
-    } catch {
-      return '';
+  // the answer used to live here; it does not count any more, everybody is asked again
+  localStorage.removeItem(CONSENT_COOKIE);
+
+  const answered = document.cookie
+    .split('; ')
+    .some((c) => c === `${CONSENT_COOKIE}=accepted` || c === `${CONSENT_COOKIE}=declined`);
+  if (!answered) banner()?.classList.remove('hidden');
+
+  // on the document, so it also works for links that appear after a navigation
+  document.addEventListener('click', (event) => {
+    const target = event.target as Element;
+
+    // any element with data-open-consent opens it again, to change the answer
+    if (target.closest('[data-open-consent]')) {
+      event.preventDefault();
+      banner()?.classList.remove('hidden');
+      banner()?.querySelector('button')?.focus();
     }
-  }
 
-  function track() {
-    if (localStorage.getItem(CONSENT_KEY) !== 'accepted') return;
-
-    fetch('/api/track', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        session: sessionId(),
-        path: location.pathname,
-        referrer: document.referrer,
-      }),
-    }).catch(() => {
-    });
-  }
-
-  document.addEventListener('astro:page-load', track);
-
-  const consent = localStorage.getItem(CONSENT_KEY);
-
-  if (consent !== 'accepted' && consent !== 'declined') {
-    const banner = document.getElementById('consent-banner');
-    const acceptBtn = document.getElementById('consent-accept');
-    const declineBtn = document.getElementById('consent-decline');
-
-    if (banner && acceptBtn && declineBtn) {
-      banner.classList.remove('hidden');
-
-      acceptBtn.addEventListener('click', () => {
-        localStorage.setItem(CONSENT_KEY, 'accepted');
-        banner.classList.add('hidden');
-        track();
-        window.dispatchEvent(new CustomEvent(CONSENT_EVENT));
-      });
-
-      declineBtn.addEventListener('click', () => {
-        localStorage.setItem(CONSENT_KEY, 'declined');
-        banner.classList.add('hidden');
-        window.dispatchEvent(new CustomEvent(CONSENT_EVENT));
-      });
+    const choice = target.closest<HTMLElement>('[data-consent]')?.dataset.consent;
+    if (choice) {
+      const year = 365 * 24 * 60 * 60;
+      document.cookie = `${CONSENT_COOKIE}=${choice}; Max-Age=${year}; Path=/; SameSite=Lax; Secure`;
+      banner()?.classList.add('hidden');
     }
-  }
+  });
 </script>

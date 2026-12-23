@@ -1,4 +1,5 @@
 import type { Content, Post, PostSummary, Project } from '../types/content';
+import type { Visit } from './visits';
 
 export function env(key: string): string | undefined {
   const fromProcess = typeof process !== 'undefined' ? process.env?.[key] : undefined;
@@ -75,4 +76,23 @@ export function sendContact(body: ReadableStream | null, headers: Record<string,
     // a 25MB attachment plus SMTP takes longer than a read
     signal: AbortSignal.timeout(60_000),
   } as RequestInit);
+}
+
+// The panel and the contact form pass their own requests (and their own time limit)
+export { call };
+
+/** After a change from the panel the site must show it at once. */
+export function clearCache(): void {
+  // expired, not deleted: the last good answer is still there if the backend fails
+  for (const entry of saved.values()) entry.until = 0;
+  loading.clear();
+}
+
+export async function sendVisit(visit: Visit): Promise<void> {
+  const res = await call('/visits', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(visit),
+  });
+  if (!res.ok) throw new Error(`Backend /visits answered ${res.status}`);
 }
