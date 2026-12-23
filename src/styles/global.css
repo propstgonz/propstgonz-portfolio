@@ -444,4 +444,13 @@
   body:has(.app) { display: flex; flex-direction: column; height: 100dvh; }
   body > .app { flex: 1; height: auto; min-height: 0; }
   body:has(.app) #consent-banner { position: static; }
+  /* less air, and the text scrolls on its own: the buttons stay and the page keeps its room */
+  body:has(.app) #consent-banner > div { padding: 0 10px 10px; }
+  body:has(.app) #consent-banner .card { gap: 10px; padding: 12px; }
+  body:has(.app) #consent-banner p { max-height: 22dvh; overflow-y: auto; }
+}
+
+/* Phone on its side: the text goes beside the buttons, there is no height for both */
+@media (max-width: 720px) and (max-height: 450px) {
+  body:has(.app) #consent-banner .card { flex-direction: row; align-items: center; }
 }
