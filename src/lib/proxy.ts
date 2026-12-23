@@ -1,4 +1,5 @@
 import { call } from './backend';
+import { paced } from './backpressure';
 
 // Holds the panel session. The page's JavaScript cannot read it
 export const PANEL_COOKIE = '__Host-panel';
@@ -34,7 +35,7 @@ export async function passOn(
     signal,
   } as RequestInit);
 
-  return new Response(res.body, {
+  return new Response(res.body && paced(res.body), {
     status: res.status,
     headers: Object.fromEntries(
       PASSED.flatMap((name) => (res.headers.has(name) ? [[name, res.headers.get(name)!]] : [])),

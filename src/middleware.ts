@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { defineMiddleware } from 'astro:middleware';
 import { env, sendVisit } from './lib/backend';
+// only for its side effect: it has to see every request from the start
+import './lib/backpressure';
 import { CONSENT_COOKIE, SESSION_COOKIE } from './lib/consent';
 import { isLanIp, resolveClientIp } from './lib/ip';
 import { isPageView, isPanelRoute, visitOf } from './lib/visits';
