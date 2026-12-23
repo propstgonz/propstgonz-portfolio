@@ -137,8 +137,11 @@ sets `propstgonz-session` (HttpOnly, gone when the browser closes); otherwise it
 deletes it. Any element with `data-open-consent` opens the banner again. The
 banner text promises exactly the table above: change one, change the other.
 
-The page where somebody accepts was already counted without details, so its
-referrer is not kept.
+The page where somebody accepts was already counted without details, so on
+Accept the banner calls `POST /api/consent` with `{ path, referrer }`. It only
+acts for the site's own `Origin` and with the cookie at `accepted`: it sets the
+session cookie as the middleware does and the backend's `/visits/consent` fills
+in that visit.
 
 ## The backend
 
@@ -156,6 +159,7 @@ reached over the internal Docker network (`API_URL`). Every request carries
 | `GET`, `POST /counter` | `/api/counter` |
 | `POST /contact`, `PUT /contact/:id/file` | `/api/contact` |
 | `POST /visits` | the middleware |
+| `POST /visits/consent` | `/api/consent` |
 | `POST /login`, `/admin/*` | the panel |
 
 ### Cache and failures

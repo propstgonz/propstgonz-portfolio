@@ -59,5 +59,16 @@
       document.cookie = `${CONSENT_COOKIE}=${choice}; Max-Age=${year}; Path=/; SameSite=Lax; Secure`;
       banner()?.classList.add('hidden');
     }
+
+    // this page was already counted without details: send what accepting adds
+    if (choice === 'accepted') {
+      fetch('/api/consent', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: location.pathname, referrer: document.referrer }),
+        // still sent if the visitor moves on at once
+        keepalive: true,
+      });
+    }
   });
 </script>

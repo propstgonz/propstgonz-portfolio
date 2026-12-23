@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto';
 import { defineMiddleware } from 'astro:middleware';
 import { env, sendVisit } from './lib/backend';
 // only for its side effect: it has to see every request from the start
 import './lib/backpressure';
 import { CONSENT_COOKIE, SESSION_COOKIE } from './lib/consent';
 import { isLanIp, resolveClientIp } from './lib/ip';
+import { isSameOrigin, startSession } from './lib/session';
 import { isPageView, isPanelRoute, visitOf } from './lib/visits';
 
 const SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
@@ -13,18 +13,10 @@ const FORM_CONTENT_TYPES = [
   'multipart/form-data',
   'text/plain',
 ];
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 function isFormLike(request: Request): boolean {
   const contentType = request.headers.get('content-type');
   return !contentType || FORM_CONTENT_TYPES.some((t) => contentType.toLowerCase().includes(t));
-}
-
-function isSameOrigin(request: Request, url: URL): boolean {
-  const proto =
-    request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() ||
-    url.protocol.replace(':', '');
-  return request.headers.get('origin') === `${proto}://${url.host}`;
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -61,20 +53,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   if (isPageView(request, response, routePattern)) {
-    let session = cookies.get(SESSION_COOKIE)?.value;
-    if (cookies.get(CONSENT_COOKIE)?.value !== 'accepted') {
-      if (session !== undefined) cookies.delete(SESSION_COOKIE, { path: '/' });
-      session = undefined;
-    } else if (!session || !UUID.test(session)) {
-      session = randomUUID();
-      // no expiry: it goes away when the browser closes
-      cookies.set(SESSION_COOKIE, session, {
-        path: '/',
-        httpOnly: true,
-        secure: true,
-        sameSite: 'lax',
-      });
-    }
+    let session: string | undefined;
+    if (cookies.get(CONSENT_COOKIE)?.value === 'accepted') session = startSession(cookies);
+    else if (cookies.has(SESSION_COOKIE)) cookies.delete(SESSION_COOKIE, { path: '/' });
     // not awaited: a slow or broken backend must not delay the page
     sendVisit(visitOf(request, url, ip, lan, session)).catch((err) => {
       console.error('[visits]', err.message);
