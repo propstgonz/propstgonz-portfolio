@@ -43,6 +43,8 @@ export function editor(content: HTMLElement[], save: () => Promise<{ warning?: s
     const version = edits;
     say('Guardando…');
     el.querySelectorAll('[data-error]').forEach((e) => e.remove());
+    // and the ones of an image upload, which keep their place (empty, they are hidden)
+    el.querySelectorAll('.panel-error').forEach((e) => (e.textContent = ''));
     try {
       const { warning } = await save();
       // what was typed while saving is still unsaved
