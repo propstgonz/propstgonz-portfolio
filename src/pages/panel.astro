@@ -1,0 +1,58 @@
+---
+// The panel is one page: everything inside is drawn by src/assets/scripts/panel/
+import '../styles/global.css';
+import '../styles/panel.css';
+import { PANEL_COOKIE } from '../lib/proxy';
+
+// without a session there is nothing to ask for: straight to the login
+const session = Astro.cookies.has(PANEL_COOKIE) ? 'yes' : 'no';
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#080B10" />
+    <title>Panel — propstgonz</title>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+  </head>
+  <body data-session={session}>
+    <div class="max-w-page mx-auto px-4 sm:px-5">
+      <header class="flex flex-wrap items-center gap-x-4 gap-y-2 py-4 border-b border-b1 mb-5">
+        <span class="font-mono font-bold text-amber">~/panel</span>
+        <a href="/" target="_blank" class="font-mono text-xs text-text3 hover:text-amber py-2">ver la web ↗</a>
+        <button id="logout" type="button" class="btn-small ml-auto">Salir</button>
+        <nav id="menu" class="flex flex-wrap gap-1 w-full" aria-label="Secciones"></nav>
+      </header>
+      <main id="view"></main>
+    </div>
+
+    <dialog id="login" class="panel-dialog" aria-labelledby="login-title">
+      <form class="flex flex-col gap-3">
+        <h2 id="login-title" class="font-mono text-base text-amber m-0">Entrar al panel</h2>
+        <p id="login-note" class="text-sm text-text2 m-0"></p>
+        <label class="panel-label" for="login-user">Usuario</label>
+        <input id="login-user" name="user" class="field" autocomplete="username" required autofocus />
+        <label class="panel-label" for="login-password">Contraseña</label>
+        <input id="login-password" name="password" type="password" class="field" autocomplete="current-password" required />
+        <p id="login-error" class="panel-error" role="alert"></p>
+        <button type="submit" class="btn-primary">Entrar</button>
+      </form>
+    </dialog>
+
+    <dialog id="ask" class="panel-dialog" aria-labelledby="ask-text">
+      <form method="dialog" class="flex flex-col gap-4">
+        <p id="ask-text" class="text-base text-text m-0"></p>
+        <div class="flex flex-wrap justify-end gap-2">
+          <button id="ask-no" value="no" class="btn-secondary" autofocus></button>
+          <button id="ask-yes" value="yes" class="btn-primary"></button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>
+
+<script>
+  import '../assets/scripts/panel/main';
+</script>
