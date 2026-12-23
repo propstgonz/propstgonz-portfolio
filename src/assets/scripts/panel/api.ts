@@ -61,6 +61,8 @@ export async function api<T = { warning?: string }>(path: string, init?: Request
 
 /** Uploads an image to the bucket and returns its address. */
 export async function upload(file: File): Promise<string> {
+  // the server cuts the connection on a longer one, and then its answer is lost
+  if (file.size > 10 * 1024 * 1024) throw new Error('La imagen supera los 10 MB');
   const { url } = await api<{ url: string }>('upload', {
     method: 'POST',
     headers: {
