@@ -74,6 +74,25 @@ document.addEventListener('click', forget);
 const scrolls = new Map<string, number>();
 const columns = () => document.querySelectorAll<HTMLElement>('[data-col]');
 
+// the content column: each history entry remembers it, for back, forward and reload
+const scrollers = () => [...document.querySelectorAll('#main, #view')]; // on a phone, / scrolls #main
+let shown = location.pathname; // page on screen: the URL changes before the new one arrives
+
+function restore(tops: number[] | undefined = history.state?.tops) {
+  // instant: the column scrolls smoothly by default
+  if (tops) scrollers().forEach((el, i) => el.scrollTo({ top: tops[i], behavior: 'instant' }));
+}
+
+document.addEventListener('scrollend', (e) => {
+  if (!history.state || location.pathname !== shown || !scrollers().includes(e.target as Element)) return;
+  history.replaceState({ ...history.state, tops: scrollers().map((el) => el.scrollTop) }, '');
+}, true);
+
+// between anchors of one page Astro only changes the URL, without swapping
+addEventListener('popstate', (e) => {
+  if (e.state && location.pathname === shown) restore(e.state.tops ?? [0, 0]);
+});
+
 document.addEventListener('astro:before-swap', () => {
   for (const col of columns()) scrolls.set(col.dataset.col!, col.scrollTop);
 });
@@ -81,6 +100,8 @@ document.addEventListener('astro:before-swap', () => {
 document.addEventListener('astro:after-swap', () => {
   for (const col of columns()) col.scrollTop = scrolls.get(col.dataset.col!) ?? 0;
   reveal();
+  shown = location.pathname;
+  restore();
   // the arrows may already be further down than the page that just arrived
   if (wanted === location.pathname) wanted = '';
   else if (wanted) mark(list().find((a) => a.pathname === wanted));
@@ -89,6 +110,7 @@ document.addEventListener('astro:after-swap', () => {
 // in the documentation the mark follows what is being read
 document.addEventListener('astro:page-load', () => {
   reveal();
+  restore(); // after a reload, or once the images are in
   const view = document.getElementById('view');
   const index = list().filter((a) => a.hash.startsWith('#doc-'));
   if (!view || !index.length) return;
