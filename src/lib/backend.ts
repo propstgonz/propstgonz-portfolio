@@ -65,19 +65,6 @@ export async function getCount(method: 'GET' | 'POST' = 'GET'): Promise<number> 
   return ((await res.json()) as { count: number }).count;
 }
 
-/** Hands the contact form to the backend without reading it. */
-export function sendContact(body: ReadableStream | null, headers: Record<string, string>) {
-  return call('/contact', {
-    method: 'POST',
-    body,
-    headers,
-    // needed to send a stream
-    duplex: 'half',
-    // a 25MB attachment plus SMTP takes longer than a read
-    signal: AbortSignal.timeout(60_000),
-  } as RequestInit);
-}
-
 // The panel and the contact form pass their own requests (and their own time limit)
 export { call };
 
