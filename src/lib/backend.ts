@@ -1,4 +1,4 @@
-import type { Content, Post, PostSummary, Project } from '../types/content';
+import type { Content, Post, PostSummary, Project, ProjectDetail } from '../types/content';
 
 export function env(key: string): string | undefined {
   const fromProcess = typeof process !== 'undefined' ? process.env?.[key] : undefined;
@@ -23,8 +23,8 @@ const loading = new Map<string, Promise<unknown>>();
 async function load(path: string): Promise<unknown> {
   try {
     const res = await call(path);
-    // a post that doesn't exist is an answer, not a failure
-    if (res.status === 404 && path.startsWith('/posts/')) {
+    // a post or project that doesn't exist is an answer, not a failure
+    if (res.status === 404 && /^\/(posts|projects)\//.test(path)) {
       saved.delete(path);
       return null;
     }
@@ -57,6 +57,19 @@ export const getContent = () => get<Content>('/content');
 export const getProjects = () => get<Project[]>('/projects');
 export const getPosts = () => get<PostSummary[]>('/posts');
 export const getPost = (slug: string) => get<Post | null>(`/posts/${encodeURIComponent(slug)}`);
+export const getProject = (slug: string) =>
+  get<ProjectDetail | null>(`/projects/${encodeURIComponent(slug)}`);
+
+/** What the columns of every page need. Without posts the rest of the site still works. */
+export async function loadSite() {
+  const [content, projects, posts] = await Promise.all([
+    getContent(),
+    getProjects(),
+    getPosts().catch(() => null),
+  ]);
+  return { content, projects, posts };
+}
+export type Site = Awaited<ReturnType<typeof loadSite>>;
 
 export async function getCount(method: 'GET' | 'POST' = 'GET'): Promise<number> {
   const res = await call('/counter', { method });

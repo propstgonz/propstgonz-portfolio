@@ -73,6 +73,13 @@ export interface Project {
   repo?: string;
   extraRepo?: string;
   live?: string;
+  image?: string;
+  hasDoc: boolean;
+}
+
+export interface ProjectDetail extends Project {
+  /** Markdown */
+  doc?: string;
 }
 
 export interface PostSummary {
