@@ -1,5 +1,6 @@
-// Sends an attachment of the contact form in pieces: long requests are cut at 60 s
-const CHUNK_BYTES = 4 * 1024 * 1024;
+// Sends an attachment of the contact form in pieces: long requests are cut at 60 s.
+// 2 MB takes 34 s at 0.5 Mbps (the server accepts up to 4)
+const CHUNK_BYTES = 2 * 1024 * 1024;
 // waits of 1, 2, 4, 8 and then 16 seconds, until they add up to more than this
 const PATIENCE_S = 70;
 

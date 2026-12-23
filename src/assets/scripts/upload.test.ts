@@ -3,7 +3,7 @@ import test from 'node:test';
 import { uploadFile } from './upload.ts';
 
 const MB = 1024 * 1024;
-const file = new Blob([new Uint8Array(9 * MB)]);
+const file = new Blob([new Uint8Array(5 * MB)]);
 const answer = (status: number, body: object) => new Response(JSON.stringify(body), { status });
 
 // each entry answers one request; a number is the size that piece must have
@@ -19,17 +19,17 @@ function server(t: test.TestContext, replies: (() => Response)[]) {
 const run = (signal = new AbortController().signal, sent: number[] = []) =>
   uploadFile('/x', file, 'token', signal, (n) => sent.push(n), 1);
 
-test('pieces of 4 MB; after a failure or a 409 it goes on from what the server has', async (t) => {
+test('pieces of 2 MB; after a failure or a 409 it goes on from what the server has', async (t) => {
   const seen = server(t, [
-    () => answer(200, { received: 4 * MB }),
+    () => answer(200, { received: 2 * MB }),
     () => { throw new TypeError('network'); },
-    () => answer(409, { error: 'x', received: 8 * MB }),
-    () => answer(200, { received: 9 * MB, done: true }),
+    () => answer(409, { error: 'x', received: 4 * MB }),
+    () => answer(200, { received: 5 * MB, done: true }),
   ]);
   const sent: number[] = [];
   await run(undefined, sent);
-  assert.deepEqual(seen, [[0, 4 * MB], [4 * MB, 4 * MB], [4 * MB, 4 * MB], [8 * MB, MB]]);
-  assert.deepEqual(sent, [4 * MB, 8 * MB, 9 * MB]);
+  assert.deepEqual(seen, [[0, 2 * MB], [2 * MB, 2 * MB], [2 * MB, 2 * MB], [4 * MB, MB]]);
+  assert.deepEqual(sent, [2 * MB, 4 * MB, 5 * MB]);
 });
 
 test('a 409 that says everything arrived means done', async (t) => {
@@ -41,7 +41,7 @@ test('a 409 that says everything arrived means done', async (t) => {
 for (const status of [400, 403, 507]) {
   test(`${status} is not retried, also halfway, and its message is shown`, async (t) => {
     const seen = server(t, [
-      () => answer(200, { received: 4 * MB }),
+      () => answer(200, { received: 2 * MB }),
       () => answer(status, { error: 'No room' }),
     ]);
     await assert.rejects(run(), { message: 'No room' });
