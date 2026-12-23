@@ -45,7 +45,8 @@ letters, numbers, `-` and `_`, redirects to `/blog`;
 They are ordinary links and work without JavaScript. On top of that,
 `src/assets/scripts/explorer.ts` adds the keyboard (`↑` `↓` choose in the
 middle column, `→` goes in, `←` and `Esc` go up, none of them while the focus
-is in a field, a `summary` or the right column), keeps the scroll of each
+is in a field, a `summary` or the right column; on a phone, where the list is
+hidden outside `/`, `↑` `↓` scroll the content), keeps the scroll of each
 column between pages and marks the section being read in the documentation.
 Where `→` and `←` lead is decided on the server (`data-enter`, `data-up`).
 
@@ -92,6 +93,9 @@ module scope so it survives client-side navigations) and looks the numbers up
 again on every message, since View Transitions replace those nodes. It closes
 the connection on `pagehide`: a page left behind stays in the browser's
 memory, and over HTTP/1.1 six of them used up every connection to the site.
+A dropped connection is reopened by the browser itself; if the stream is closed
+for good (a `502` during a deploy), the client opens another every 5 s. The
+server keeps at most 1000 streams and answers `503` beyond that.
 
 The route itself holds open connections with a `ReadableStream`, backed
 by an in-process `EventEmitter` (`src/lib/counterEvents.ts`) that
