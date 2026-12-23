@@ -23,6 +23,46 @@ interactive component re-initializes itself on the `astro:page-load` event
 so it keeps working correctly across client-side navigations (see
 "View Transitions" below).
 
+## Pages
+
+The site looks like a file explorer: the path on top, three columns below, a
+footer. `src/layouts/Explorer.astro` draws all of it; each page in
+`src/pages/` only fills the right column and says which section (and which
+project, rig or post) it is.
+
+| URL | left | middle | right |
+|---|---|---|---|
+| `/` | about me | home list | philosophy and the contact form |
+| `/contact`, `/stack`, `/faq`, `/links`, `/changelog` | about me | home list | the section |
+| `/projects`, `/blog`, `/rigs` | about me | home list | the whole folder |
+| `/projects/[slug]`, `/rigs/[id]`, `/posts/[slug]` | home list | the folder | the item |
+| `/projects/[slug]/docs` | projects | the `##` titles | the documentation |
+
+An unknown project or rig is a 404; an unknown post redirects to `/blog`;
+`/projects/[slug]/docs` without documentation redirects to the project.
+
+They are ordinary links and work without JavaScript. On top of that,
+`src/assets/scripts/explorer.ts` adds the keyboard (`↑` `↓` choose in the
+middle column, `→` goes in, `←` and `Esc` go up, none of them while the focus
+is in a field, a `summary` or the right column), keeps the scroll of each
+column between pages and marks the section being read in the documentation.
+Where `→` and `←` lead is decided on the server (`data-enter`, `data-up`).
+
+Between 721 and 1040 px the left column is hidden. Up to 720 px there is one
+column: `/` shows the home list, then philosophy and contact, then about me;
+every other page shows only its content and a "go up" button.
+
+## Thumbnails (`GET /thumb/[slug]`)
+
+Post covers and project pictures that are full `http(s)` addresses are never
+sent as they are to the lists: this route (`src/lib/thumbs.ts`) downloads the
+picture (5 s, at most 15 MB, counted while it arrives), shrinks it to a 224 px
+webp with `sharp` and keeps the last 100 in memory. The address of the picture
+comes from the backend, looked up by slug (`?project` for projects); nothing
+the visitor sends is fetched. `?v=` changes with the picture, so browsers keep
+it for a day. If anything fails, it redirects to the original. Pictures that
+are files of this site (`/img/...`, `/icons/...`) are used directly.
+
 ## Server routes (`src/pages/api/`)
 
 All routes live under `src/pages/api/` and are plain Astro
@@ -31,7 +71,8 @@ The ones that need data pass the request on to the backend (see "The backend").
 
 ### `GET|POST /api/counter`
 
-Backs the click counter (`ClickCounter.astro`). Both methods are passed to the
+Backs the click counter (`ClickCounter.astro`, drawn in the header and, for
+phones, under about me). Both methods are passed to the
 backend's `/counter`, which stores the number, and return `{ count }`. If the
 backend fails they answer `502` and the number on screen stays as it was. The
 client sends `POST` as `application/json` with an empty `{}` body.
@@ -39,13 +80,13 @@ client sends `POST` as `application/json` with an empty `{}` body.
 ### `GET /api/counter/stream`
 
 Server-Sent Events endpoint that pushes the new count to every open tab
-the moment anyone's `POST /api/counter` writes it, so the number on the
-homepage goes up live for every visitor watching, not just the one who
-clicked. `ClickCounter.astro` opens exactly one `EventSource` per tab
-(guarded at module scope so it survives re-running `setup()` on every
-client-side navigation) and re-queries `#counter-num` on every message
-instead of holding a reference to it, since View Transitions replace that
-node on navigation.
+the moment anyone's `POST /api/counter` writes it, so the number goes up
+live for every visitor watching, not just the one who clicked.
+`ClickCounter.astro` opens exactly one `EventSource` per tab (guarded at
+module scope so it survives client-side navigations) and looks the numbers up
+again on every message, since View Transitions replace those nodes. It closes
+the connection on `pagehide`: a page left behind stays in the browser's
+memory, and over HTTP/1.1 six of them used up every connection to the site.
 
 The route itself holds open connections with a `ReadableStream`, backed
 by an in-process `EventEmitter` (`src/lib/counterEvents.ts`) that
@@ -58,24 +99,16 @@ connection after its own timeout; `docker-compose.yml`'s `no-buffer`
 middleware is what lets chunks reach the browser as they're written
 instead of sitting in Traefik's response buffer until it fills up.
 
-### `GET /api/latest-posts`
+### The contact form (`/api/contact`)
 
-Returns the 3 most recent post titles as `{ posts: [{ title, slug }] }`,
-for the blog teaser on the homepage (`BlogHighlight.astro`). This exists
-specifically so the homepage's initial render never depends on the blog
-backend: `BlogHighlight.astro` renders a static fallback immediately and
-fetches this endpoint **client-side**, after the page has already
-painted, swapping in the real list if it arrives.
-
-### `POST /api/sendMail`
-
-Backs the contact form (`ContForm.astro`). It only checks `Content-Length`
-against the 25MB attachment cap and then streams the `multipart/form-data`
-body, unread, to the backend's `/contact`, with the visitor's IP (from
-`resolveClientIp()`) in `x-client-ip`. Field validation, rate limit and SMTP
-are the backend's job. Its status code and `{ ok: true }` / `{ error }` body
-are returned as they are; if it doesn't answer within 60 s, `502`
-`{ error: 'Failed to send' }`.
+`ContForm.astro` first sends `{ name, email, message, file?: { name, size } }`
+as JSON to `POST /api/contact`, which answers `201 { id, uploadToken? }`. The
+attachment (up to 3 GB) then goes to `PUT /api/contact/:id/file` in 4 MB
+pieces (`src/assets/scripts/upload.ts`), with `x-upload-token` and
+`x-offset`; the answer `{ received, done }`, or `409 { received }`, says where
+to go on from. A failed piece is retried 5 times, waiting longer each time.
+Pieces keep every request short, because Traefik cuts long ones at 60 s. While
+a file is going up, leaving the site makes the browser ask first.
 
 ### `POST /api/track`
 
@@ -220,12 +253,13 @@ reached over the internal Docker network (`API_URL`). Every request carries
 
 | Backend route | Used by |
 |---|---|
-| `GET /content` | header, home, rigs, links, FAQ |
-| `GET /projects` | home, projects |
-| `GET /posts` | `/blog`, `/api/latest-posts` |
+| `GET /content` | every page |
+| `GET /projects` | every page (the columns), `/thumb` |
+| `GET /projects/:slug` | `/projects/[slug]/docs` (markdown `doc`) |
+| `GET /posts` | every page (the count and the blog lists), `/thumb` |
 | `GET /posts/:slug` | `/posts/[slug]` (markdown body; 404 → back to `/blog`) |
 | `GET`, `POST /counter` | `/api/counter` |
-| `POST /contact` | `/api/sendMail` |
+| `POST /contact`, `PUT /contact/:id/file` | `/api/contact` |
 
 ### Cache and failures
 
@@ -234,9 +268,9 @@ cause a single request. Each read has a 3 s limit. If the backend fails, the
 last good answer is served, however old it is. With nothing cached (just after
 a restart, or a post nobody had opened) the page answers 500 with
 `src/pages/500.astro`, which depends on nothing. The 404 page is shown without
-its header in that case.
+its columns in that case. A failure of `/posts` alone only empties the blog.
 
-Each page awaits its data in its own frontmatter, before rendering. Keep it
+Each page awaits its data (`loadSite()`) in its own frontmatter, before rendering. Keep it
 that way: Astro streams the HTML, so an error thrown inside a component comes
 too late for a 500 and just cuts the page.
 
@@ -247,7 +281,9 @@ filters the result with `sanitize-html`: only a fixed list of tags and
 attributes survives (no scripts, styles, iframes, `on*`, `javascript:` or
 `data:`). It also keeps what the existing posts rely on: a lone `<br>` line
 separates paragraphs, headings go one level down, images must be `http(s)` and
-load lazily, external links get `rel="noopener noreferrer"`. `pnpm test`
+load lazily, external links get `rel="noopener noreferrer"`. Project
+documentation (`renderDoc`) keeps its heading levels (only `#` moves down) and
+gives each `##` an id starting with `doc-` for the index. `pnpm test`
 checks it.
 
 ## View Transitions and per-component re-initialization
@@ -259,46 +295,42 @@ that captures a DOM reference once, at module scope, will end up holding a
 reference to a *detached* node after the user navigates away and back.
 
 The fix used consistently across this codebase (`ClickCounter.astro`,
-`ContForm.astro`, `IP.astro`, `Logs.astro`, `Faq.astro`): wrap all DOM
-queries and event binding inside a `setup()` function, call it once
-immediately, and call it again on every `astro:page-load` event. That way
-each navigation re-queries the *current* DOM instead of relying on a stale
-reference.
+`ContForm.astro`, `IP.astro`, `Faq.astro`): wrap all DOM queries and event
+binding inside a `setup()` function and run it on every `astro:page-load`
+event, so each navigation re-queries the *current* DOM. `explorer.ts` listens
+on `document`, once.
 
-A few components are the deliberate exception: `Avatar.astro` and
-`Typewriter.astro` are marked `transition:persist` in `Header.astro`, so
-they're **not** remounted on navigation at all — their running state (the
-looping typewriter, the avatar video) survives across pages untouched.
-`ConsentBanner.astro` is persisted the same way in `Layout.astro`, for a
-different reason: it needs its tracking check to run exactly once per
-browser session (see "Visitor metrics and consent" above), not once per
-page like the `setup()` pattern above would give it, and persisting it
-also means an undecided visitor who clicks a link before answering keeps
-seeing the same banner instead of it vanishing with the old DOM.
-`Nav.astro` is intentionally *not* persisted, since it needs to re-render
-per page to highlight the correct active link.
+`Avatar.astro` and `Typewriter.astro` are the deliberate exception: they are
+marked `transition:persist` in `Explorer.astro`, so their running state (the
+typewriter, the avatar video) survives across pages. `ConsentBanner.astro` is
+persisted the same way in `Layout.astro`, for a different reason: it needs its
+tracking check to run exactly once per browser session (see "Visitor metrics
+and consent" above), and an undecided visitor who clicks a link keeps seeing
+the same banner.
+
+The columns are named after what they hold (`transition:name="c-projects"`),
+so entering a folder slides the middle column to the left.
 
 ## Frontend design system
 
 All visual decisions live in `src/styles/global.css`; components should use
 its tokens and classes rather than arbitrary values.
 
-- **Tokens (`@theme`).** A fixed type scale (`text-xs` 12px is the floor,
-  `text-sm` 13px for UI chrome, `text-base` 15px for long prose), the
-  colour palette, `--container-page` (`max-w-page`, the single page width
-  every page and the header/footer/banner share) and three shadow tokens
-  instead of repeated `rgba()` literals. `text3` was lightened to `#8b94a3`
-  so it passes WCAG AA at small sizes.
+- **Tokens (`@theme`).** A fixed type scale, the colour palette,
+  `--container-page` (the width of the consent banner) and three shadow
+  tokens instead of repeated `rgba()` literals. `text3` was lightened to
+  `#8b94a3` so it passes WCAG AA at small sizes.
 - **Fonts.** No webfonts. Monospace is the identity and is used for all UI
-  chrome and short texts; system sans is reserved for long-form blog prose
-  (`.prose-post`), where mono gets tiring.
+  chrome and short texts; system sans is reserved for long prose (`.prose`:
+  posts, project cards, documentation), where mono gets tiring.
 - **Component classes.** `.card`, `.btn-primary` / `.btn-secondary`,
-  `.btn-nav`, `.btn-cta` + `.btn-cta-arrow`, `.btn-icon`, `.tag-*`, `.field`.
-  Interactive states are colour/border changes only; no hover "lifts".
+  `.btn-cta` + `.btn-cta-arrow`, `.btn-icon`, `.tag-*`, `.field`, and the
+  pieces of the explorer (`.app`, `.cols`, `.col`, `.items`, `.rows`, `.th`,
+  ...) with the tablet and phone rules at the end of the file. Interactive
+  states are colour/border changes only; no hover "lifts".
 - **Section headers.** `SectionHeader.astro` renders the bar + title + rule
-  pattern. It is an `h2` by default and `as="h1"` for the page title on
-  inner pages; the header's site name is the `h1` only on the homepage, so
-  every page has exactly one.
+  pattern. It is an `h2` by default and `as="h1"` for the title of the right
+  column, so every page has exactly one `h1`.
 - **Accessibility baseline.** One global `:focus-visible` outline, a skip
   link to `#main` (every page's `<main>` carries that id), and a
   `prefers-reduced-motion` block that disables animations and view
@@ -311,6 +343,8 @@ its tokens and classes rather than arbitrary values.
   on every SSR request, so it always showed today. It is now injected once
   at build time through Vite `define` (`import.meta.env.BUILD_DATE` in
   `astro.config.mjs`).
+- **Social icons.** The SVG is only a CSS mask; the colour comes from the
+  button, so a new icon matches the others.
 - **Assets.** Images in `public/` are served as WebP/PNG/JPG sized for their
   display (the 404 animation went from a 2.9 MB GIF to an animated WebP,
   the 73 KB SVG-wrapped favicon to a 3 KB PNG). `og:image` and canonical
@@ -338,7 +372,7 @@ Vite/Astro) and `sharp` (Astro's image library). Both are pre-approved staticall
 equivalent `.npmrc` entry), so `pnpm install --frozen-lockfile` completes
 non-interactively in CI/Docker.
 
-`sharp` is also listed as a **direct** dependency in `package.json`, not
+`sharp` (also used by `/thumb`) is listed as a **direct** dependency in `package.json`, not
 just relied on as Astro's optional dependency — in pnpm's strict
 `node_modules` layout, a transitive optional dependency isn't hoisted to
 the top-level `node_modules/`, and the built `dist/server` bundle resolves

@@ -7,15 +7,21 @@ a detailed look at its API routes and at how it gets the content from
 
 ## Pages
 
+The site is laid out as a file explorer: three columns and the path on top,
+with arrow keys to move around.
+
 | Route | What it is |
 |---|---|
-| `/` | Home — about me, socials, click counter, IP widget, projects/blog/rigs teasers, contact form, philosophy, changelog, stack |
-| `/projects` | Things I built, one card per project, as sent by the backend |
-| `/rigs` | Rigs (my machines, original specs verbatim from the pre-rewrite site) |
+| `/` | Philosophy and contact form, next to about me and the list of sections |
+| `/contact` | The contact form, with attachments up to 3 GB |
+| `/projects`, `/projects/[slug]` | Things I built: list and one card per project |
+| `/projects/[slug]/docs` | Documentation of a project, with its index |
+| `/rigs`, `/rigs/[id]` | My machines |
+| `/blog`, `/posts/[slug]` | Post list and individual post |
+| `/stack` | Tools I use |
 | `/faq` | Frequently asked questions |
 | `/links` | Sites I like, grouped by category |
-| `/blog` | Post list, pulled from [propstgonz-portfolio-backend](https://github.com/propstgonz/propstgonz-portfolio-backend) |
-| `/posts/[slug]` | Individual post |
+| `/changelog` | What changed on the site |
 
 ## Tech stack
 
@@ -23,8 +29,8 @@ a detailed look at its API routes and at how it gets the content from
 - **Tailwind CSS 4** via `@tailwindcss/vite` — theme tokens and reusable
   component classes live in `src/styles/global.css` (`@theme` / `@layer components`)
 - **nodemailer** for the weekly visitor report
-- **marked** + **sanitize-html** for the blog posts and FAQ answers
-- **sharp**, Astro's image library (nothing uses `astro:assets` right now)
+- **marked** + **sanitize-html** for posts, project documentation and FAQ answers
+- **sharp** for the thumbnails of posts and projects
 - **pnpm** as the package manager
 - No UI framework. Interactivity is plain, component-scoped `<script>`
   blocks — see "Component structure" below.
@@ -36,10 +42,10 @@ a detailed look at its API routes and at how it gets the content from
 src/
   types/        content.ts — the shape of what the backend sends
   components/   one responsibility per component (see below)
-  layouts/      Layout.astro — <head>, ClientRouter, global styles
+  layouts/      Layout.astro — <head>, ClientRouter; Explorer.astro — the columns
   pages/        routes + API routes (src/pages/api/)
-  lib/          backend client, markdown renderer, visitor metrics
-  assets/       client scripts
+  lib/          backend client, markdown renderer, thumbnails, visitor metrics
+  assets/       client scripts (keyboard, attachment upload, typewriter)
 public/         static files, including the stack logos (icons/stack/)
 docs/
   ARCHITECTURE.md   API routes, backend contract, security notes
@@ -57,12 +63,12 @@ island, since there's no UI framework in this project. Notable ones:
 - `Avatar.astro` / `Typewriter.astro` / `ConsentBanner.astro` — persisted
   across navigations (`transition:persist`) so they don't reset on every
   page change
-- `ClickCounter.astro`, `ContForm.astro`, `IP.astro`, `Logs.astro`, `Faq.astro` —
+- `ClickCounter.astro`, `ContForm.astro`, `IP.astro`, `Faq.astro` —
   re-initialize on every `astro:page-load` event so they keep working
   correctly across client-side navigations (View Transitions replace DOM
   nodes on every route change; see architecture doc for details)
-- `ProjectsHighlight.astro`, `BlogHighlight.astro`, `RigsHighlight.astro`, `Philosophy.astro`,
-  `LinkCategoryBlock.astro` — content teasers/blocks, no scripts
+- `ItemList.astro`, `Rows.astro`, `Thumb.astro` — the lists of the columns and
+  the pictures, no scripts
 
 ## Environment variables
 
@@ -76,7 +82,7 @@ for the weekly visitor report. Full reference in `docs/ARCHITECTURE.md`.
 corepack enable
 pnpm install
 pnpm dev
-pnpm test   # markdown renderer
+pnpm test   # markdown renderer, thumbnails, attachment upload
 ```
 
 ## Production (without Docker)
@@ -100,7 +106,7 @@ it on one device and watch it move on another.
 A separate, opt-in system tracks visits for a weekly traffic report.
 `ConsentBanner.astro` asks once per browser before anything is collected;
 declining means no IP is ever recorded, ever, for that browser — and the
-homepage/FAQ IP widget stays showing "requires consent" instead of
+about me/FAQ IP widget stays showing "requires consent" instead of
 calling ipify.org, since handing a visitor's IP to that third party is
 its own form of collection. Accepted visits are logged to
 `/media/raid/database/portfolio-counter/metrics.json` (bind-mounted),
