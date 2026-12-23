@@ -115,6 +115,16 @@ a file is going up, leaving the site makes the browser ask first.
 Both routes pass the request to the backend as it comes, without reading it into
 memory; it checks everything, limits messages per IP and sends the notice email.
 
+### Request bodies
+
+`src/middleware.ts` refuses a body by its headers, before anything reads it:
+`413` if it is longer than what the route reads (`bodyLimit` in
+`src/lib/session.ts`, the same limits as the backend), `411` if it comes without
+`Content-Length` (chunked). The answer closes the connection, so the rest of the
+body is not taken in. Limits: the contact message 64 KB, a piece of the
+attachment 4 MB, the panel 10 MB for `upload`, 100 KB for `login` and 1 MB for
+the rest; `/api/consent` takes 4 KB.
+
 ### `GET /api/whoami`
 
 `{ ip }` of whoever asks, never cached. The IP widget on the home page and the

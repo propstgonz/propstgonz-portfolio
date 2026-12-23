@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AstroCookies } from 'astro';
-import { mayAddDetails, startSession } from './session.ts';
+import { bodyLimit, bodyRefusal, mayAddDetails, startSession } from './session.ts';
 
 // Only get and set are used
 function jar(values: Record<string, string> = {}) {
@@ -28,6 +28,24 @@ test('acts only for this site and a visitor who accepted', () => {
   assert.ok(!mayAddDetails(post(), url, jar().cookies));
   assert.ok(!mayAddDetails(post(), url, jar({ 'propstgonz-consent': 'declined' }).cookies));
   assert.ok(!mayAddDetails(post({ 'content-length': '5000000' }), url, accepted));
+});
+
+test('a body is refused by its headers: too long 413, without a length 411', () => {
+  assert.equal(bodyRefusal(post({ 'content-length': '64' }), 64), undefined);
+  assert.equal(bodyRefusal(post({ 'content-length': '65' }), 64), 413);
+  // no body at all: a DELETE sends neither header
+  assert.equal(bodyRefusal(new Request(url, { method: 'DELETE' }), 64), undefined);
+  assert.equal(bodyRefusal(new Request(url, { method: 'POST', headers: { 'transfer-encoding': 'chunked' } }), 64), 411);
+});
+
+test('the limit of each route that reads a body', () => {
+  assert.equal(bodyLimit('/api/contact')![0], 64 * 1024);
+  assert.equal(bodyLimit('/api/contact/[id]/file')![0], 4 * 1024 ** 2);
+  assert.equal(bodyLimit('/api/panel/[...path]', 'upload')![0], 10 * 1024 ** 2);
+  assert.equal(bodyLimit('/api/panel/[...path]', 'login')![0], 100 * 1024);
+  assert.equal(bodyLimit('/api/panel/[...path]', 'posts/uno')![0], 1024 ** 2);
+  assert.equal(bodyLimit('/api/panel/preview')![0], 1024 ** 2);
+  assert.equal(bodyLimit('/404'), undefined);
 });
 
 test('the session is kept, and a made up one is replaced', () => {

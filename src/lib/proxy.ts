@@ -32,6 +32,8 @@ export async function passOn(
     headers,
     body: request.body,
     duplex: 'half',
+    // the backend never redirects, and to follow one fetch would keep a copy of the whole body
+    redirect: 'error',
     signal,
   } as RequestInit);
 

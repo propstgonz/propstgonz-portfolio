@@ -4,7 +4,7 @@ import { env, sendVisit } from './lib/backend';
 import './lib/backpressure';
 import { CONSENT_COOKIE, SESSION_COOKIE } from './lib/consent';
 import { isLanIp, resolveClientIp } from './lib/ip';
-import { isSameOrigin, startSession } from './lib/session';
+import { bodyLimit, bodyRefusal, isSameOrigin, startSession } from './lib/session';
 import { isPageView, isPanelRoute, visitOf } from './lib/visits';
 
 const SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
@@ -38,9 +38,19 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // An empty 404 makes Astro render the same page as for any address that does not exist
   if (hidden && !forbidden) return new Response(null, { status: 404 });
 
-  const response = forbidden
-    ? new Response(`Cross-site ${request.method} requests are forbidden`, { status: 403 })
-    : await next();
+  // Before anything reads the body, or it would all be held in memory
+  const limit = hidden ? undefined : bodyLimit(routePattern, context.params.path);
+  const refused = limit && bodyRefusal(request, limit[0]);
+
+  let response: Response;
+  if (forbidden) {
+    response = new Response(`Cross-site ${request.method} requests are forbidden`, { status: 403 });
+  } else if (refused) {
+    // close: or Node goes on taking in what is left of the body
+    response = Response.json({ error: limit![1] }, { status: refused, headers: { Connection: 'close' } });
+  } else {
+    response = await next();
+  }
 
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('X-Frame-Options', 'DENY');

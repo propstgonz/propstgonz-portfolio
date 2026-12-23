@@ -12,7 +12,6 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
         ...pick(request, 'content-type', 'content-length'),
         'x-client-ip': resolveClientIp({ request, clientAddress }),
       },
-      // it sends the notification email before answering
       AbortSignal.timeout(60_000),
     );
   } catch (err) {
