@@ -376,10 +376,14 @@
   ::view-transition-group(*) { animation-duration: 0.3s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
   ::view-transition-old(*), ::view-transition-new(*) { height: 100%; width: 100%; object-fit: none; object-position: left top; overflow: clip; animation-duration: 0.2s; }
 
-  /* Tablet: two columns */
+  /* Tablet: two columns. About me goes under the home list */
   @media (max-width: 1040px) and (min-width: 721px) {
     .cols { grid-template-columns: 260px minmax(0, 1fr); }
-    .col.parent { display: none; }
+    .col.parent:not(.me) { display: none; }
+    .cols:has(.me) { grid-template-rows: fit-content(60%) minmax(0, 1fr); }
+    .cols:has(.me) .now { grid-area: 1 / 1; }
+    .cols:has(.me) .me { grid-area: 2 / 1; }
+    .cols:has(.me) .view { grid-area: 1 / 2 / 3; }
     .rig { grid-template-columns: 1fr; gap: 16px; }
   }
 
@@ -432,4 +436,12 @@
     .foot .up { display: inline-grid; place-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--color-b2); border-radius: 8px; color: var(--color-text); font-size: 13px; }
     .foot button { min-height: 44px; min-width: 44px; }
   }
+}
+
+/* Phone: the consent banner takes its own room, so it doesn't cover "go up".
+   Outside the layers on purpose: it has to win over the banner's `fixed` class. */
+@media (max-width: 720px) {
+  body:has(.app) { display: flex; flex-direction: column; height: 100dvh; }
+  body > .app { flex: 1; height: auto; min-height: 0; }
+  body:has(.app) #consent-banner { position: static; }
 }
