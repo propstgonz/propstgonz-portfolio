@@ -1,6 +1,19 @@
 import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
 
+const SAFE_LINK: sanitizeHtml.Transformer = (tagName, attribs) => ({
+  tagName,
+  attribs: /^https?:/i.test(attribs.href ?? '')
+    ? { ...attribs, rel: 'noopener noreferrer' }
+    : attribs,
+});
+
+// without alt, screen readers read the file name out
+const SAFE_IMG: sanitizeHtml.Transformer = (tagName, attribs) => ({
+  tagName,
+  attribs: { ...attribs, alt: attribs.alt ?? '', loading: 'lazy' },
+});
+
 const SAFE_HTML: sanitizeHtml.IOptions = {
   allowedTags: [
     'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'br', 'hr', 'blockquote', 'pre', 'code',
@@ -25,17 +38,8 @@ const SAFE_HTML: sanitizeHtml.IOptions = {
     h3: 'h4',
     h4: 'h5',
     h5: 'h6',
-    a: (tagName, attribs) => ({
-      tagName,
-      attribs: /^https?:/i.test(attribs.href ?? '')
-        ? { ...attribs, rel: 'noopener noreferrer' }
-        : attribs,
-    }),
-    // without alt, screen readers read the file name out
-    img: (tagName, attribs) => ({
-      tagName,
-      attribs: { ...attribs, alt: attribs.alt ?? '', loading: 'lazy' },
-    }),
+    a: SAFE_LINK,
+    img: SAFE_IMG,
   },
   exclusiveFilter: (frame) =>
     frame.tag === 'img' && !/^https?:\/\//i.test(frame.attribs.src ?? ''),
@@ -69,6 +73,38 @@ function endHtmlBlocks(markdown: string): string {
 /** Markdown of a whole post → safe HTML. */
 export function renderMarkdown(markdown: string): string {
   return sanitizeHtml(marked.parse(endHtmlBlocks(markdown), { async: false }), SAFE_HTML);
+}
+
+// Project documentation keeps its heading levels: only # moves down, the title is the h1
+const DOC_HTML: sanitizeHtml.IOptions = {
+  ...SAFE_HTML,
+  transformTags: { h1: 'h2', a: SAFE_LINK, img: SAFE_IMG },
+};
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
+
+/** Markdown of a project's documentation → safe HTML, plus the list of its ## titles. */
+export function renderDoc(markdown: string) {
+  const sections: { id: string; title: string }[] = [];
+  const used = new Set<string>();
+
+  const html = sanitizeHtml(marked.parse(endHtmlBlocks(markdown), { async: false }), DOC_HTML)
+    // safe to do with a regex: sanitize-html writes every h2 the same way, without attributes
+    .replace(/<h2>([\s\S]*?)<\/h2>/g, (_, inner: string) => {
+      const title = inner
+        .replace(/<[^>]*>/g, '')
+        .replace(/&(amp|lt|gt|quot|#39);/g, (_entity, name: string) => ENTITIES[name])
+        .trim();
+      // the prefix keeps them apart from the ids of the page itself
+      const base = `doc-${title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')}`;
+      let id = base;
+      for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+      used.add(id);
+      sections.push({ id, title });
+      return `<h2 id="${id}">${inner}</h2>`;
+    });
+
+  return { html, sections };
 }
 
 /** One line of markdown or HTML (FAQ answers) → safe HTML, without a wrapping <p>. */

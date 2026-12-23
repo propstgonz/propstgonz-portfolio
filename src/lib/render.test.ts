@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { renderInline, renderMarkdown } from './render.ts';
+import { renderDoc, renderInline, renderMarkdown } from './render.ts';
 
 test('a lone <br> splits paragraphs and the markdown below still works', () => {
   const html = renderMarkdown('one\n<br>\n<br>\n**two**');
@@ -60,4 +60,28 @@ test('the FAQ span and links survive inline', () => {
     html,
     'ip <span id="client-ip">loading…</span> <a href="https://x.test" target="_blank" rel="noopener noreferrer">y</a>',
   );
+});
+
+test('documentation: ## stay h2, each with its own id', () => {
+  const { html, sections } = renderDoc(
+    '## Run it\n\n### Sub\n\n## Run it\n\n## Run it 2\n\n## Q&A: "why" `x<y`\n\n```\n## not a title\n```',
+  );
+  assert.deepEqual(
+    sections.map((s) => [s.id, s.title]),
+    [
+      ['doc-run-it', 'Run it'],
+      ['doc-run-it-2', 'Run it'],
+      ['doc-run-it-2-2', 'Run it 2'],
+      ['doc-q-a-why-x-y', 'Q&A: "why" x<y'],
+    ],
+  );
+  assert.match(html, /<h2 id="doc-run-it">Run it<\/h2>\s*<h3>Sub<\/h3>/);
+  assert.equal(html.match(/<h2/g)?.length, 4);
+});
+
+test('documentation: # is not a second h1, ids from the markdown are dropped', () => {
+  const { html } = renderDoc('# Title\n\n<h2 id="main" onclick="x()">a</h2>\n\n<script>alert(1)</script>');
+  assert.match(html, /<h2 id="doc-title">Title<\/h2>/);
+  assert.match(html, /<h2 id="doc-a">a<\/h2>/);
+  assert.doesNotMatch(html, /<h1|<script|onclick|id="main"/);
 });
