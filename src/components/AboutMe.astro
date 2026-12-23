@@ -1,16 +1,18 @@
 ---
-import { aboutme } from '../data/aboutme';
-import { tags } from '../data/tags';
+import { getContent } from '../lib/backend';
 import SectionHeader from './SectionHeader.astro';
----
-<section class="font-mono">
-  <SectionHeader title="about me" class="mb-3" />
 
-  <p class="text-text2 text-sm leading-relaxed mb-4">
-    {aboutme.bio}
+const { about, tags } = await getContent();
+---
+<section>
+  <SectionHeader title="about me" />
+
+  <p class="text-xs text-text3 mb-2.5">{about.tagline}</p>
+  <p class="text-sm text-text2 leading-relaxed">
+    {about.bio}
   </p>
 
-  <div class="flex flex-wrap gap-1.5">
+  <div class="flex flex-wrap gap-1.5 mt-3.5">
     {tags.map(tag => (
       <span class:list={['tag', `tag-${tag.color}`]}>{tag.label}</span>
     ))}

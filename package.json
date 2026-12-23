@@ -8,18 +8,20 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "start": "node dist/server/entry.mjs"
+    "start": "node dist/server/entry.mjs",
+    "test": "node --test"
   },
   "dependencies": {
     "@astrojs/node": "^10.1.4",
     "@tailwindcss/vite": "^4.3.3",
     "astro": "^6.4.8",
-    "nodemailer": "^7.0.13",
+    "marked": "^18.4.4",
+    "sanitize-html": "^2.19.0",
     "sharp": "^0.34.5",
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
-    "@types/nodemailer": "^7.0.12",
+    "@types/sanitize-html": "^2.16.2",
     "typescript": "^5.9.3"
   },
   "pnpm": {

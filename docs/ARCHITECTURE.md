@@ -1,8 +1,8 @@
 # Architecture
 
 This document describes how the site's backend is structured, what each
-server route does, and how it talks to the one external API it depends on
-(the blog content source). It assumes familiarity with Astro's SSR model.
+server route does, and how it talks to the backend that holds all its data.
+It assumes familiarity with Astro's SSR model.
 
 ## Runtime model
 
@@ -12,10 +12,9 @@ self-contained Node HTTP server (`dist/server/entry.mjs`) rather than a
 folder of pre-rendered HTML. Every request — page or API route — is
 handled by that running Node process. This is required because:
 
-- the contact form needs a server to send mail through SMTP,
-- the click counter needs somewhere server-side to persist state,
-- the blog needs to fetch and render content from an external source at
-  request time.
+- the content, posts and click counter come from the backend at request
+  time, with a secret key the browser must not see,
+- the contact form, the panel and the visit count need a server.
 
 There is no client-side framework (no React/Vue/Svelte). Interactivity is
 implemented as small, self-contained `<script>` blocks scoped to individual
@@ -24,57 +23,83 @@ interactive component re-initializes itself on the `astro:page-load` event
 so it keeps working correctly across client-side navigations (see
 "View Transitions" below).
 
+## Pages
+
+The site looks like a file explorer: the path on top, three columns below, a
+footer. `src/layouts/Explorer.astro` draws all of it; each page in
+`src/pages/` only fills the right column and says which section (and which
+project, rig or post) it is.
+
+| URL | left | middle | right |
+|---|---|---|---|
+| `/` | about me | home list | philosophy and the contact form |
+| `/contact`, `/stack`, `/faq`, `/links`, `/changelog` | about me | home list | the section |
+| `/projects`, `/blog`, `/rigs` | about me | home list | the whole folder |
+| `/projects/[slug]`, `/rigs/[id]`, `/posts/[slug]` | home list | the folder | the item |
+| `/projects/[slug]/docs` | projects | the `##` titles | the documentation |
+
+An unknown project or rig is a 404; an unknown post, or a slug that is not
+letters, numbers, `-` and `_`, redirects to `/blog`;
+`/projects/[slug]/docs` without documentation redirects to the project.
+
+They are ordinary links and work without JavaScript. On top of that,
+`src/assets/scripts/explorer.ts` adds the keyboard (`↑` `↓` choose in the
+middle column, `→` goes in, `←` and `Esc` go up, none of them while the focus
+is in a field, a `summary` or the right column; on a phone, where the list is
+hidden outside `/`, `↑` `↓` scroll the content), keeps the scroll of each
+column between pages and marks the section being read in the documentation.
+Where `→` and `←` lead is decided on the server (`data-enter`, `data-up`).
+
+Between 721 and 1040 px there are two columns: about me goes under the home
+list, and on the pages that have no about me the left column is hidden. Up to
+720 px there is one column: `/` shows the home list, then philosophy and
+contact, then about me; every other page shows only its content and a "go up"
+button. There the consent banner, while it is open, takes its own room below
+the site instead of covering it.
+
+## Thumbnails (`GET /thumb/[slug]`)
+
+Post covers and project pictures that are full `http(s)` addresses are never
+sent as they are to the lists: this route (`src/lib/thumbs.ts`) downloads the
+picture (5 s, at most 15 MB, counted while it arrives), shrinks it to a 224 px
+webp with `sharp` and keeps the last 100 in memory. The address of the picture
+comes from the backend, looked up by slug (`?project` for projects); nothing
+the visitor sends is fetched. `?v=` changes with the picture, so browsers keep
+it for a day. If anything fails, it redirects to the original. Pictures that
+are files of this site (`/img/...`, `/icons/...`) are used directly.
+The post page itself shows the original cover under the title.
+
 ## Server routes (`src/pages/api/`)
 
 All routes live under `src/pages/api/` and are plain Astro
-[`APIRoute`](https://docs.astro.build/en/guides/endpoints/) handlers —
-no separate backend process, no external framework like Express.
+[`APIRoute`](https://docs.astro.build/en/guides/endpoints/) handlers.
+The ones that need data pass the request on to the backend (see "The backend").
 
 ### `GET|POST /api/counter`
 
-Backs the click counter (`ClickCounter.astro`). `GET` returns the current
-count as `{ count }`; `POST` increments it by one and returns the new
-value. The client sends `application/json` with an empty `{}` body. This
-used to be load-bearing — it was how the route dodged Astro's built-in CSRF
-check, which rejected every form-shaped POST behind Traefik. That check has
-since been replaced by the proxy-aware one in `src/middleware.ts`, so the
-JSON content type is now just a normal choice rather than a workaround; see
-"Bugs found and fixed" below. Both
-`GET` and `POST` read/write a JSON file on disk — the path comes from
-`COUNTER_FILE`, which in production is a bind-mounted host directory
-(`/media/raid/database/portfolio-counter` — see `docker-compose.yml`'s
-`volumes:`), so the count is one shared number for every visitor and
-survives container rebuilds/redeploys.
-
-Concurrent `POST`s are serialized through an in-memory lock (a resolved
-promise chained onto for each request) before the read-modify-write
-cycle runs, so two clicks arriving close together can't both read the
-same starting count and silently lose one of the increments. This only
-guards against races within a single Node process, which is fine here —
-this deployment only ever runs one instance of the container.
-
-This route previously broke silently in production because the bind-mounted
-host path didn't exist yet (or had the wrong permissions after a
-redeploy), so every write failed quietly and the count reset — see "Bugs
-found and fixed" below. The fix wasn't to drop server-side persistence;
-it was to make sure the host path always exists before the container
-starts, which is now the Jenkins pipeline's job (`Preflight` stage runs
-`mkdir -p` on it before every deploy).
+Backs the click counter (`ClickCounter.astro`, drawn in the header and, for
+phones, under about me). Both methods are passed to the
+backend's `/counter`, which stores the number, and return `{ count }`. If the
+backend fails they answer `502` and the number on screen stays as it was. The
+client sends `POST` as `application/json` with an empty `{}` body.
 
 ### `GET /api/counter/stream`
 
 Server-Sent Events endpoint that pushes the new count to every open tab
-the moment anyone's `POST /api/counter` writes it, so the number on the
-homepage goes up live for every visitor watching, not just the one who
-clicked. `ClickCounter.astro` opens exactly one `EventSource` per tab
-(guarded at module scope so it survives re-running `setup()` on every
-client-side navigation) and re-queries `#counter-num` on every message
-instead of holding a reference to it, since View Transitions replace that
-node on navigation.
+the moment anyone's `POST /api/counter` writes it, so the number goes up
+live for every visitor watching, not just the one who clicked.
+`ClickCounter.astro` opens exactly one `EventSource` per tab (guarded at
+module scope so it survives client-side navigations) and looks the numbers up
+again on every message, since View Transitions replace those nodes. It closes
+the connection on `pagehide`: a page left behind stays in the browser's
+memory, and over HTTP/1.1 six of them used up every connection to the site.
+A dropped connection is reopened by the browser itself; if the stream is closed
+for good (a `502` during a deploy), the client opens another every 5 s. The
+server keeps at most 1000 streams and answers `503` beyond that.
 
 The route itself holds open connections with a `ReadableStream`, backed
 by an in-process `EventEmitter` (`src/lib/counterEvents.ts`) that
-`/api/counter`'s `POST` handler emits on after a successful write — no
+`/api/counter`'s `POST` handler emits on after the backend confirms the click — no
 external pub/sub, no polling, just callbacks held in the same Node
 process for as long as this deployment only ever runs one instance of
 the container. A 25-second heartbeat comment keeps the connection alive
@@ -83,307 +108,148 @@ connection after its own timeout; `docker-compose.yml`'s `no-buffer`
 middleware is what lets chunks reach the browser as they're written
 instead of sitting in Traefik's response buffer until it fills up.
 
-### `GET /api/latest-posts`
+### The contact form (`/api/contact`)
 
-Returns the 3 most recent post titles as `{ posts: [{ title, slug }] }`,
-for the blog teaser on the homepage (`BlogHighlight.astro`). This exists
-specifically so the homepage's initial render never depends on the blog
-backend: `BlogHighlight.astro` renders a static fallback immediately and
-fetches this endpoint **client-side**, after the page has already
-painted, swapping in the real list if it arrives. Previously
-`BlogHighlight.astro` called `getPosts()` directly during SSR, which
-meant the *entire homepage response* — on every single visit, and on
-every client-side navigation back to `/` — waited on the blog backend
-being fast and reachable. If that backend was ever slow (cold Mongo
-query, network hiccup) or briefly unreachable, the whole site felt like
-it was hanging, not just the blog. `/blog` and `/posts/[slug]` still
-fetch server-side, since fetching posts is the entire point of visiting
-those pages — but nothing else on the site should ever wait on a
-third-party service it doesn't need.
+`ContForm.astro` first sends `{ name, email, message, file?: { name, size } }`
+as JSON to `POST /api/contact`, which answers `201 { id, uploadToken? }`. The
+attachment (up to 3 GB) then goes to `PUT /api/contact/:id/file` in 2 MB
+pieces (`src/assets/scripts/upload.ts`), with `x-upload-token` and
+`x-offset`; the answer `{ received, done }`, or `409 { received }`, says where
+to go on from. No answer, `429` (the previous piece is still running) and 5xx
+are retried for over 70 s, waiting longer each time; `507` (no room, also
+halfway) and any other 4xx show the server's `error` at once. An empty file is
+sent as a message without attachment.
+Pieces keep every request short, because Traefik cuts long ones at 60 s (2 MB
+get through from 0.3 Mbps up; the server accepts pieces of up to 4 MB). While
+a file is going up, leaving the site makes the browser ask first.
+Both routes pass the request to the backend as it comes, without reading it into
+memory; it checks everything, limits messages per IP and sends the notice email.
 
-### `POST /api/sendMail`
+### Request bodies
 
-Backs the contact form (`ContForm.astro`). Accepts `multipart/form-data`
-(not JSON — the client sends a real `FormData` object, and this route
-reads it with `request.formData()`; the two used to be mismatched, which
-is why the form silently didn't work before this rewrite). Supports one
-optional file attachment (`file` field), capped at 25MB, forwarded as a
-`nodemailer` attachment.
+`src/middleware.ts` refuses a body by its headers, before anything reads it:
+`413` if it is longer than what the route reads (`bodyLimit` in
+`src/lib/session.ts`, the same limits as the backend), `411` if it comes without
+`Content-Length` (chunked). The answer closes the connection, so the rest of the
+body is not taken in. Limits: the contact message 64 KB, a piece of the
+attachment 4 MB, the panel 10 MB for `upload`, 100 KB for `login` and 1 MB for
+the rest; `/api/consent` takes 4 KB.
 
-Required fields: `name`, `email`, `message`. All three are validated
-server-side before anything is sent: non-empty, length-capped (100 / 254 /
-5000), and rejected outright if they contain CR or LF, which is what would
-let a crafted `name` inject extra mail headers through `From:`. `email` is
-additionally checked for a plausible address shape, since it is used as
-`replyTo`.
+### `GET /api/whoami`
 
-Rate-limited to 3 messages per IP per 10 minutes, held in a `Map` in
-process memory. Without it the route is an open relay: anyone can drive
-unlimited mail through the `baronette.es` SMTP credentials with an
-attacker-chosen `replyTo`, which is a fast route to the domain being
-blacklisted.
+`{ ip }` of whoever asks, never cached. The IP widget on the home page and the
+FAQ joke (`src/assets/scripts/whoami.ts`) use it. No consent is asked: it is the
+site itself telling you your own IP, with no third party.
 
-The 25MB attachment cap is enforced against `Content-Length` *before* the
-body is read. Buffering first and measuring afterwards — which is what the
-original did — means an oversized upload exhausts process memory before
-the check is ever reached, so the cap protected nothing.
+## The panel (`/panel`)
 
-On success, sends mail via `nodemailer` using SMTP credentials read through
-the `env()` helper in `src/lib/api.ts` (see `.env.example`, and "Bugs found
-and fixed" for why that helper exists rather than plain `import.meta.env`).
-Returns `{ ok: true }` or `{ error: string }` with an appropriate HTTP
-status.
+One page (`src/pages/panel.astro`) drawn in the browser by
+`src/assets/scripts/panel/`, with no framework:
 
-### `POST /api/track`
+| File | What it does |
+|---|---|
+| `main.ts` | Menu, which screen each `#address` shows, unsaved changes |
+| `api.ts` | Every request; an expired session asks to log in and repeats it |
+| `fields.ts` | Draws forms from `GET /admin/schema`: a new field in the backend needs nothing here |
+| `views.ts` | Content sections, posts and projects |
+| `messages.ts` | Contact messages |
+| `editor.ts`, `dom.ts` | The save bar; small helpers |
 
-Records one visit for the weekly metrics report (see "Visitor metrics
-and consent" below). Only ever called by `ConsentBanner.astro`, and only
-after the visitor has explicitly accepted — nothing calls this route,
-and no IP is ever resolved or stored, for a visitor who declines or
-hasn't answered yet. Resolves the caller's IP with the same
-`resolveClientIp()` helper as `/api/whoami` (`src/lib/ip.ts`), records it
-via `src/lib/metrics.ts`, and returns `{ ok: true }`. Like `/api/counter`,
-requires a non-form `Content-Type` on the request for the same
-CSRF-related reason — see "Bugs found and fixed" below.
+Server side:
 
-## Visitor IP widget
+- `src/pages/api/panel/[...path].ts`: `/api/panel/x` is `/admin/x` in the
+  backend. `login` keeps the session token in the `__Host-panel` cookie
+  (HttpOnly, Secure, SameSite=Strict, 12 h); the page's JavaScript never sees it.
+- `src/pages/api/panel/preview.ts`: markdown to the same safe HTML the site shows.
+- `src/lib/backpressure.ts`: Astro does not wait for a slow browser when it
+  writes a response, which would put a 3 GB download in memory. This does.
 
-The `IP` widget on the homepage and the "do you know what my IP is" FAQ
-joke (`Faq.astro`'s `#client-ip` span) both call the same
-`initIpDisplay()` helper (`src/assets/scripts/whoami.ts`), which fetches
-`https://api.ipify.org?format=json` **directly from the browser**. This
-has to run client-side: a server-side call to ipify would report this
-server's own public IP, not the visitor's, since ipify only ever sees
-whoever's TCP connection reaches it. There used to be an `/api/whoami`
-route that resolved the IP server-side from proxy headers instead (no
-third-party call at all) — that worked correctly in production behind
-Traefik, but returned a loopback address in local dev with no reverse
-proxy in front to set those headers. It was replaced with the direct
-client-side ipify call so the widget behaves the same way in every
-environment. The route itself is still there (`resolveClientIp()` in
-`src/lib/ip.ts`, shared with `/api/track` below) — just no longer wired
-into the IP widget's own display logic.
+### Who can reach it
 
-`initIpDisplay()` is gated behind the same consent as `/api/track` (see
-"Visitor metrics and consent" below): it checks `localStorage`'s
-`propstgonz-consent` before calling ipify at all, and shows "requires
-consent" instead if the visitor hasn't accepted. This isn't about this
-site's own server — it never sees this call — but handing the visitor's
-IP to a third party (ipify.org) is still a form of IP collection, so it
-waits for the same explicit accept rather than firing unconditionally on
-every page load regardless of what the visitor chose.
+`src/middleware.ts` answers any route under `/panel` or `/api/panel` with the
+normal 404 unless the IP is in `LAN_NETWORKS` (`src/lib/ip.ts`). It checks the
+route Astro is about to run, so no spelling of the URL gets around it. The IP is
+the one Traefik adds to `X-Forwarded-For`. **After deploying, open `/panel` from
+mobile data and check it is a 404**: if Traefik saw a private address for
+outside visitors (Docker NAT), everybody would look like the LAN. The panel's
+`.js` and `.css` files are public, like the rest of the repo; they hold no data.
 
-## Visitor metrics and consent
+Every change in `/api/panel` needs the site's own `Origin`. Panel responses are
+`no-store`, `noindex`, `no-referrer` and cannot be framed; the whole site sends
+`nosniff`, `X-Frame-Options: DENY` and a `Referrer-Policy`.
 
-`ConsentBanner.astro`, included once in `Layout.astro` so it's present
-on every page, gates all visitor tracking behind an explicit opt-in — a
-bottom banner asking to log the visitor's IP and visit count for basic
-traffic stats. The choice is remembered in `localStorage`
-(`propstgonz-consent`) so it's asked at most once per browser:
+## Visits and consent
 
-- **Accept** → calls `POST /api/track` for this visit, and every visit
-  after, without asking again. The IP widget (previous section) also
-  starts resolving and displaying the visitor's IP from this point on.
-- **Decline** → never calls `/api/track`, ever, for that browser. No IP
-  is resolved or stored for a visitor who declines — the route simply
-  never runs. The IP widget stays showing "requires consent" instead of
-  calling ipify.org.
+`src/middleware.ts` counts on the server every `GET` that returns a `200` HTML
+page, except the panel and preloads, and posts it to the backend's `/visits`
+without delaying the page. Astro's prefetch is off so it does not inflate the
+numbers.
 
-Both buttons dispatch a `propstgonz:consent-changed` `CustomEvent` on
-`window` after recording the choice, so any IP widget already on screen
-updates immediately instead of only taking effect on the next
-navigation — `IP.astro` and `Faq.astro` both listen for it alongside
-their usual `astro:page-load` re-init.
+| Sent | When |
+|---|---|
+| A random id of this page view, IP, path (no query), whether it is the LAN | Always |
+| User-agent | Always, only to spot bots: the backend never stores it |
+| Referrer, session id, and so browser and OS | Only if the visitor accepted |
 
-The banner's script binds tracking to `astro:page-load`, so every page a
-visitor opens is recorded, not just the first. An earlier version ran the
-tracking call once at module scope instead, specifically to avoid counting
-one visitor browsing several pages as several "visits" — but that also
-meant no per-page data existed at all, which is what the weekly report now
-reports on. Both numbers are kept instead: a random session id is stored in
-`sessionStorage` and sent with every call, so `sessions` still counts one
-per browser session while `page views` counts each page.
+The banner (`ConsentBanner.astro`) keeps the answer in the `propstgonz-consent`
+cookie (12 months), because the server reads it. With `accepted`, the server
+sets `propstgonz-session` (HttpOnly, gone when the browser closes); otherwise it
+deletes it. Any element with `data-open-consent` opens the banner again. The
+banner text promises exactly the table above: change one, change the other.
 
-### What is collected
+The page where somebody accepts was already counted without details. The id of
+that visit is in the page (`<meta name="visit">`, new on every navigation), so
+on Accept the banner calls `POST /api/consent` with `{ visit, referrer }`,
+without keeping anything in the browser before. It only acts for the site's own
+`Origin` and with the cookie at `accepted`: it sets the session cookie as the
+middleware does, adds the IP and the user-agent, and the backend's
+`/visits/consent` fills in that visit and no other (same IP, last hour). Two
+people behind one IP cannot fill in each other's.
 
-Everything below is sent only after the visitor accepts, and none of it
-leaves the server. The banner text lists all of it, and it must be kept in
-sync with this list — collecting anything the banner does not name breaks
-the promise the visitor agreed to.
+## The backend
 
-| Field | Source | Notes |
-| --- | --- | --- |
-| `ip` | `X-Forwarded-For` via `resolveClientIp` | Masked to the first two octets in the report |
-| `path` | Client | Capped at 200 chars, forced to start with `/` |
-| `referrer` | Client | Reduced to a bare hostname; the site's own host is marked `internal` and left out of the arrivals breakdown, so "direct" means a genuine no-referrer arrival rather than internal navigation |
-| `browser` / `os` | `User-Agent` header | Coarse buckets only, parsed server-side |
-| `session` | `sessionStorage` random id | Capped at 64 chars, stripped to `[\w-]` |
+All content comes from
+[propstgonz-portfolio-backend](https://github.com/propstgonz/propstgonz-portfolio-backend),
+reached over the internal Docker network (`API_URL`). Every request carries
+`x-api-key: API_KEY`. All of it goes through `src/lib/backend.ts`.
 
-`path`, `referrer` and `session` come from the client and are therefore
-untrusted: `/api/track` length-caps and sanitises all three before they
-reach the metrics file, so a crafted request cannot bloat that file or
-inject arbitrary text into the report email.
+| Backend route | Used by |
+|---|---|
+| `GET /content` | every page |
+| `GET /projects` | every page (the columns), `/thumb` |
+| `GET /projects/:slug` | `/projects/[slug]/docs` (markdown `doc`) |
+| `GET /posts` | every page (the count and the blog lists), `/thumb` |
+| `GET /posts/:slug` | `/posts/[slug]` (markdown body; 404 → back to `/blog`) |
+| `GET`, `POST /counter` | `/api/counter` |
+| `POST /contact`, `PUT /contact/:id/file` | `/api/contact` |
+| `POST /visits` | the middleware |
+| `POST /visits/consent` | `/api/consent` |
+| `POST /login`, `/admin/*` | the panel |
 
-### Storage and the weekly report
+### Cache and failures
 
-`src/lib/metrics.ts` persists to a JSON file (`METRICS_FILE`, the same
-bind-mounted directory as the click counter's `COUNTER_FILE` — see
-`docker-compose.yml`) with three parts:
+Reads are kept in memory for 5 seconds, so the several components of one page
+cause a single request. Saving in the panel expires them at once. Each read has a 3 s limit. If the backend fails, the
+last good answer is served, however old it is. With nothing cached (just after
+a restart, or a post nobody had opened) the page answers 500 with
+`src/pages/500.astro`, which depends on nothing. The 404 page is shown without
+its columns in that case. A failure of `/posts` alone only empties the blog.
 
-- `perIp` — a count plus first-seen and last-seen timestamps per IP.
-  `firstSeen` is what distinguishes a new visitor from a returning one.
-- `log` — every page view since the last weekly report, cleared once that
-  report is actually sent.
-- `previous` — the previous week's totals, kept only so the report can show
-  a week-over-week change.
+Each page awaits its data (`loadSite()`) in its own frontmatter, before rendering. Keep it
+that way: Astro streams the HTML, so an error thrown inside a component comes
+too late for a 500 and just cuts the page.
 
-Both `log` and `perIp` are bounded (20000 entries and 5000 IPs, and `perIp`
-entries expire after 180 days). Without those caps the file grows without
-limit, which combined with a spoofable client IP was a disk-exhaustion
-vector.
+### Markdown
 
-A `setInterval` inside that module, started as a side effect the first time
-it is imported, checks hourly whether 7 days have passed since
-`lastReportAt`. When they have, it emails `METRICS_REPORT_TO` (via the same
-`nodemailer` + `SMTP_*` setup as the contact form) a plain-text report:
-totals, new vs returning, top pages, referrers, browser/OS, a per-weekday
-bar chart and the most frequent repeat visitors. It then clears `log` and
-resets `lastReportAt`, so the next report only covers the week that just
-elapsed. If sending fails for any reason, `log` and `lastReportAt` are left
-untouched and the next hourly check retries with the same data rather than
-silently losing a week's numbers.
-
-That module is imported **lazily**, not at server startup. An earlier
-version of this document claimed Astro's Node adapter loads every route
-module up front to build its routing manifest; that is not what the built
-output does — route chunks are imported on first use, so the timer only
-starts once `/api/track` is first hit after a restart. This was verified by
-booting the built server with a `lastReportAt` backdated 8 days: no report
-was sent until a tracking request arrived, at which point it fired
-immediately. The practical effect is benign — a week with no consenting
-visitors has an empty `log` and nothing worth reporting anyway — but the
-report is checked on traffic, not on a wall clock, and anything that needs
-to run without traffic cannot live here.
-
-No external cron, no extra container — just a periodic check against the
-same JSON file every visit already writes to, living for as long as the
-Node process does.
-
-## Blog: the one external API integration
-
-The blog is the only feature that talks to an external service — the real
-[propstgonz-portfolio-backend](https://github.com/propstgonz/propstgonz-portfolio-backend)
-(Express + Prisma/MongoDB), configured via `POSTS_API_ENDPOINT`. All of
-this logic lives in `src/lib/api.ts` and `src/lib/markdown.ts` — no
-dependency (no `marked`, no schema-validation library) is involved; both
-the HTTP layer and the markdown rendering are hand-rolled on purpose, to
-keep the dependency surface as small as possible.
-
-### Contract
-
-`GET {POSTS_API_ENDPOINT}` returns:
-
-```json
-{
-  "status": "success",
-  "data": [
-    { "id": "some-id", "url": "https://bucket-host/some-post.md" }
-  ],
-  "timestamp": "2026-01-01T00:00:00.000Z"
-}
-```
-
-`getPosts()` reads the array from `.data` (falling back to treating the
-body itself as the array, for compatibility with a plainer contract).
-Each `url` is expected to serve raw Markdown as plain text when fetched —
-in the real deployment, `url` points at a **different host** than the API
-itself: a separate nginx "bucket" service that just serves the raw
-Markdown files. `POSTS_CONTENT_ORIGINS` (comma-separated) tells
-`getPostContent()` which origins besides `POSTS_API_ENDPOINT`'s own are
-allowed to be fetched for actual post content — see the origin check
-below for why this matters.
-
-### Request flow
-
-```
-Browser → GET /blog
-            │
-            ▼
-    src/pages/blog.astro
-            │  calls getPosts()
-            ▼
-    src/lib/api.ts: getPosts()
-            │  fetch(POSTS_API_ENDPOINT)   [3s timeout]
-            │  unwraps { status, data, timestamp } → data
-            │  validates every array item has string id + url
-            │  (silently drops anything malformed instead of throwing)
-            ▼
-    renders list of valid posts as links to /posts/[slug]
-
-Browser → GET /posts/some-post
-            │
-            ▼
-    src/pages/posts/[slug].astro
-            │  calls getPosts() again to find the matching entry by slug
-            │  calls getPostContent(url)
-            ▼
-    src/lib/api.ts: getPostContent(url)
-            │  origin-check: url's origin must be POSTS_API_ENDPOINT's own
-            │  origin OR one listed in POSTS_CONTENT_ORIGINS, or the      ← security boundary
-            │  fetch is refused
-            │  fetch(url)                  [5s timeout]
-            ▼
-    src/lib/markdown.ts: markdownToHtml(markdown)
-            │  escapes all HTML first, then applies markdown rules
-            │  (headings, bold/italic, inline code, code blocks, lists,
-            │  http(s)/mailto links only)
-            ▼
-    rendered as trusted HTML via set:html in posts/[slug].astro
-```
-
-### Why the origin check matters — and why it's a list, not one origin
-
-`getPosts()` returns whatever `url` values the external endpoint gives it.
-Without a check, `getPostContent()` would happily `fetch()` **any** URL an
-attacker could get into that response (if the endpoint were ever
-compromised, or if it proxies untrusted input) — including internal
-network addresses reachable from the server (SSRF). Earlier versions of
-this check only allowed `POSTS_API_ENDPOINT`'s own origin, which broke
-the blog entirely in production: the real backend's API and the real
-content host are two different origins by design (see Contract above).
-`POSTS_CONTENT_ORIGINS` makes the allow-list explicit and configurable
-instead of assuming API and content always live on the same origin.
-
-### Recommended networking: internal container DNS, not the public URL
-
-`POSTS_API_ENDPOINT` can be the public URL
-(`http://baronette.es:3742/api/posts`) or, if the web and backend
-containers share the same Docker network (`traefik-net` in
-`docker-compose.yml`), the internal container hostname
-(`http://propstgonz-backend:3000/api/posts`, matching `container_name` in
-the backend repo's own `docker-compose.yml`). The internal address is
-recommended: it skips a round trip out to the public internet and back in
-through NAT/Traefik, which is slower and, on some router/NAT setups, can
-hang or fail outright (a same-host "hairpin NAT" request). The content
-host (the nginx bucket) is a separate concern — its URLs come from
-whatever's stored in the backend's database, so it can't be swapped to an
-internal address the same way.
-
-### Why markdown is hand-rolled instead of using a library
-
-Two reasons, both deliberate:
-
-1. **Fewer dependencies** — this was an explicit requirement for this
-   project (see the Docker section below for the pnpm situation that
-   motivated it further).
-2. **Sanitization by construction** — `markdownToHtml()` escapes all input
-   as HTML *before* applying any markdown rule, so there's no path for a
-   `<script>` tag (or any other raw HTML) coming from the external posts
-   endpoint to end up in the rendered page. Links are restricted to
-   `http(s)://` and `mailto:` schemes only (no `javascript:` URIs).
-
-If `POSTS_API_ENDPOINT` is unset, the blog renders an empty state instead
-of erroring — the rest of the site works fine without it.
+`src/lib/render.ts` renders posts and FAQ answers with `marked` and then
+filters the result with `sanitize-html`: only a fixed list of tags and
+attributes survives (no scripts, styles, iframes, `on*`, `javascript:` or
+`data:`). It also keeps what the existing posts rely on: a lone `<br>` line
+separates paragraphs, headings go one level down, images must be `http(s)` and
+load lazily, external links get `rel="noopener noreferrer"`. Project
+documentation (`renderDoc`) keeps its heading levels (only `#` moves down) and
+gives each `##` an id starting with `doc-` for the index. `pnpm test`
+checks it.
 
 ## View Transitions and per-component re-initialization
 
@@ -394,58 +260,53 @@ that captures a DOM reference once, at module scope, will end up holding a
 reference to a *detached* node after the user navigates away and back.
 
 The fix used consistently across this codebase (`ClickCounter.astro`,
-`ContForm.astro`, `IP.astro`, `Logs.astro`, `Faq.astro`): wrap all DOM
-queries and event binding inside a `setup()` function, call it once
-immediately, and call it again on every `astro:page-load` event. That way
-each navigation re-queries the *current* DOM instead of relying on a stale
-reference.
+`ContForm.astro`, `IP.astro`, `Faq.astro`): wrap all DOM queries and event
+binding inside a `setup()` function and run it on every `astro:page-load`
+event, so each navigation re-queries the *current* DOM. `explorer.ts` listens
+on `document`, once.
 
-A few components are the deliberate exception: `Avatar.astro` and
-`Typewriter.astro` are marked `transition:persist` in `Header.astro`, so
-they're **not** remounted on navigation at all — their running state (the
-looping typewriter, the avatar video) survives across pages untouched.
-`ConsentBanner.astro` is persisted the same way in `Layout.astro`, for a
-different reason: it needs its tracking check to run exactly once per
-browser session (see "Visitor metrics and consent" above), not once per
-page like the `setup()` pattern above would give it, and persisting it
-also means an undecided visitor who clicks a link before answering keeps
-seeing the same banner instead of it vanishing with the old DOM.
-`Nav.astro` is intentionally *not* persisted, since it needs to re-render
-per page to highlight the correct active link.
+`Avatar.astro` and `Typewriter.astro` are the deliberate exception: they are
+marked `transition:persist` in `Explorer.astro`, so their running state (the
+typewriter, the avatar video) survives across pages. `ConsentBanner.astro` is
+persisted the same way in `Layout.astro`, so an undecided visitor who clicks a
+link keeps seeing the same banner.
+
+The columns are named after what they hold (`transition:name="c-projects"`),
+so entering a folder slides the middle column to the left.
 
 ## Frontend design system
 
 All visual decisions live in `src/styles/global.css`; components should use
 its tokens and classes rather than arbitrary values.
 
-- **Tokens (`@theme`).** A fixed type scale (`text-xs` 12px is the floor,
-  `text-sm` 13px for UI chrome, `text-base` 15px for long prose), the
-  colour palette, `--container-page` (`max-w-page`, the single page width
-  every page and the header/footer/banner share) and three shadow tokens
-  instead of repeated `rgba()` literals. `text3` was lightened to `#8b94a3`
-  so it passes WCAG AA at small sizes.
+- **Tokens (`@theme`).** A fixed type scale, the colour palette,
+  `--container-page` (the width of the consent banner) and three shadow
+  tokens instead of repeated `rgba()` literals. `text3` was lightened to
+  `#8b94a3` so it passes WCAG AA at small sizes.
 - **Fonts.** No webfonts. Monospace is the identity and is used for all UI
-  chrome and short texts; system sans is reserved for long-form blog prose
-  (`.prose-post`), where mono gets tiring.
+  chrome and short texts; system sans is reserved for long prose (`.prose`:
+  posts, project cards, documentation), where mono gets tiring.
 - **Component classes.** `.card`, `.btn-primary` / `.btn-secondary`,
-  `.btn-nav`, `.btn-cta` + `.btn-cta-arrow`, `.btn-icon`, `.tag-*`, `.field`.
-  Interactive states are colour/border changes only; no hover "lifts".
+  `.btn-cta` + `.btn-cta-arrow`, `.btn-icon`, `.tag-*`, `.field`, and the
+  pieces of the explorer (`.app`, `.cols`, `.col`, `.items`, `.rows`, `.th`,
+  ...) with the tablet and phone rules at the end of the file. Interactive
+  states are colour/border changes only; no hover "lifts".
 - **Section headers.** `SectionHeader.astro` renders the bar + title + rule
-  pattern. It is an `h2` by default and `as="h1"` for the page title on
-  inner pages; the header's site name is the `h1` only on the homepage, so
-  every page has exactly one.
+  pattern. It is an `h2` by default and `as="h1"` for the title of the right
+  column, so every page has exactly one `h1`.
 - **Accessibility baseline.** One global `:focus-visible` outline, a skip
-  link to `#main` (every page's `<main>` carries that id), and a
+  link to `#view`, the content (the right column; the error pages' `<main>`), and a
   `prefers-reduced-motion` block that disables animations and view
   transitions; the typewriter then shows a static line and the avatar video
   never loads.
-- **Shared consent constants.** `src/lib/consent.ts` exports the
-  `localStorage` key and the `consent-changed` event name used by
-  `ConsentBanner.astro` and `whoami.ts`, so the two can't drift apart.
+- **Shared cookie names.** `src/lib/consent.ts`, used by the banner and the
+  middleware. `src/styles/panel.css` holds what only the panel uses.
 - **Build date.** The footer's "last rebuild" used to evaluate `new Date()`
   on every SSR request, so it always showed today. It is now injected once
   at build time through Vite `define` (`import.meta.env.BUILD_DATE` in
   `astro.config.mjs`).
+- **Social icons.** The SVG is only a CSS mask; the colour comes from the
+  button, so a new icon matches the others.
 - **Assets.** Images in `public/` are served as WebP/PNG/JPG sized for their
   display (the 404 animation went from a 2.9 MB GIF to an animated WebP,
   the 73 KB SVG-wrapped favicon to a 3 KB PNG). `og:image` and canonical
@@ -457,12 +318,8 @@ See `.env.example` for the full list. Summary:
 
 | Variable | Used by | Required |
 |---|---|---|
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `CONTACT_TO` | `/api/sendMail` | Yes, for the contact form to work |
-| `POSTS_API_ENDPOINT` | `/blog`, `/posts/[slug]`, `/api/latest-posts` | No — blog shows an empty state if unset |
-| `POSTS_CONTENT_ORIGINS` | `/posts/[slug]` | No — but every post will fail to load without it, since content lives on a different origin than the API (see Blog section above) |
-| `COUNTER_FILE` | `/api/counter` | No — falls back to a tmp path locally; Docker sets it to the bind-mounted host path in production |
-| `METRICS_FILE` | `/api/track`, weekly report | No — falls back to a tmp path locally; Docker sets it to the bind-mounted host path in production |
-| `METRICS_REPORT_TO` | Weekly report (`src/lib/metrics.ts`) | No — visits still get recorded for consenting visitors, the weekly email just never sends without it |
+| `API_URL`, `API_KEY` | `src/lib/backend.ts` | Yes — Docker sets `API_URL`; the key must match the backend's |
+| `LAN_NETWORKS` | Who may open `/panel`, and which visits count as LAN. Comma separated, such as `192.168.0.0/16,10.0.0.0/8`. Do not include Docker's own network | No — empty or with a mistake, nobody can open the panel |
 
 ## Docker & the pnpm `onlyBuiltDependencies` fix
 
@@ -470,13 +327,12 @@ pnpm blocks native postinstall/build scripts of dependencies by default
 and normally prompts interactively (`pnpm approve-builds`) to approve
 them — which hangs a non-interactive Docker build. Two packages in this
 project need their build scripts to run: `esbuild` (used internally by
-Vite/Astro) and `sharp` (used by `astro:assets` to serve the stack logos
-as optimized WebP). Both are pre-approved statically via
+Vite/Astro) and `sharp` (Astro's image library). Both are pre-approved statically via
 `pnpm.onlyBuiltDependencies` in `package.json` (backed up by an
 equivalent `.npmrc` entry), so `pnpm install --frozen-lockfile` completes
 non-interactively in CI/Docker.
 
-`sharp` is also listed as a **direct** dependency in `package.json`, not
+`sharp` (also used by `/thumb`) is listed as a **direct** dependency in `package.json`, not
 just relied on as Astro's optional dependency — in pnpm's strict
 `node_modules` layout, a transitive optional dependency isn't hoisted to
 the top-level `node_modules/`, and the built `dist/server` bundle resolves
@@ -503,9 +359,8 @@ should never leave the site down**. Two things make that possible:
    host to fall back to, right up until the moment a new one is confirmed
    working.
 
-If `docker compose up` fails outright, or the container starts and then
-exits before the health check's first successful poll, the pipeline
-re-tags `:rollback` back onto `:latest` and runs
+If `docker compose up` fails outright, or the site does not answer 200 within
+about 30 s, the pipeline re-tags `:rollback` back onto `:latest` and runs
 `docker compose up -d --no-build` — which reuses the already-tagged image
 instead of rebuilding — then fails the build. The net effect: the commit
 that broke things is clearly marked as failed in Jenkins, but the site
@@ -520,42 +375,21 @@ there's only one host and one container, downtime during the brief
 purely "don't stay down because of a bad commit," not zero-downtime
 deploys.
 
-### Why "crashed" and "slow to respond" are handled differently
+### The health check
 
-The health check stage distinguishes two states that look similar from
-the outside but mean very different things:
-
-- **The container process exited.** Checked via
-  `docker inspect -f '{{.State.Running}}'`. This can only mean the app
-  itself failed to start — a thrown exception during boot, a missing
-  required env var, a port already in use inside the container. There is
-  nothing to wait for; retrying the HTTP probe would just fail forever.
-  This triggers rollback.
-- **The container is running but hasn't answered a request yet.** This
-  covers a slow cold start or a brief moment where the Node process is up
-  but not yet listening. The container is confirmed alive, so there's no
-  reason to treat this as a failed deploy — it's logged as a warning
-  (with the last 80 lines of container logs attached for whoever looks at
-  the build) and the pipeline continues to `SUCCESS`.
-
-The probe itself runs as `docker exec propstgonz-web wget ...
+The probe runs as `docker exec propstgonz-web wget ...
 http://127.0.0.1:4321/` — from *inside* the container — rather than
 curling `localhost:4321` from the Jenkins agent. Jenkins commonly runs
 containerized itself, in which case its own "localhost" is a different
-network namespace from the host's, so a plain `curl` from the agent would
-never reach the port `docker-compose.yml` publishes no matter how healthy
-the deploy is. `docker exec` sidesteps that entirely: it goes through the
-same Docker socket every other `docker` command in this pipeline already
-uses, and always lands inside the target container's own network
-namespace regardless of where Jenkins itself happens to run.
+network namespace from the host's (and `docker-compose.yml` publishes no port), so a
+plain `curl` from the agent would never reach the site no matter how healthy
+the deploy is.
 
-Conflating these two in an earlier version of this pipeline (a single
-`curl -sf ... || exit 1` after a fixed `sleep 10`) is what used to mark
-genuinely successful deploys as failed on a slow cold start, while
-providing no actual recovery for the case that matters — a container that
-crashed outright.
+`/` answers 500 while the backend is down, so deploy the backend first.
 
 ## Bugs found and fixed after the first production deploy
+
+History: some routes and files named here no longer exist.
 
 These were found by actually cloning and reading
 [propstgonz-portfolio-backend](https://github.com/propstgonz/propstgonz-portfolio-backend)
@@ -564,14 +398,14 @@ kept here so the reasoning isn't lost the next time something looks
 similar.
 
 - **The blog silently never worked.** `getPosts()` assumed
-  `POSTS_API_ENDPOINT` returned a bare JSON array. The real backend wraps
+  the posts endpoint returned a bare JSON array. The real backend wraps
   it in `{ status, data, timestamp }`, so `Array.isArray(body)` was always
   `false` and every post silently vanished. Fixed by unwrapping `.data`.
 - **Post content fetches were always rejected.** The origin-check
-  (SSRF guard) required a post's `url` to share `POSTS_API_ENDPOINT`'s own
+  (SSRF guard) required a post's `url` to share the posts endpoint's own
   origin. In the real deployment, post content is served from a separate
   nginx "bucket" service on a different host entirely. Fixed with the
-  configurable `POSTS_CONTENT_ORIGINS` allow-list.
+  configurable allow-list of content origins.
 - **The click counter incremented by 2 per click** (and the contact form
   could double-submit on a fresh page load). `astro:page-load` fires on
   the *initial* page load too (since Astro 5.4.2), not just subsequent
@@ -690,7 +524,7 @@ similar.
   `docker-compose`'s `env_file` populated the real `process.env`, but the
   compiled code no longer read it. `createTransport` therefore always got
   `host: undefined`. Every other module had already moved to `process.env`
-  (`counter.ts`, `metrics.ts`) or to the `env()` helper in `lib/api.ts`;
+  (`counter.ts`, `metrics.ts`) or to the `env()` helper in `lib/api.ts` (now `lib/backend.ts`);
   `sendMail.ts` was the one file that never got either. Fixed by exporting
   `env()` and using it here too. `env()` now reads `process.env` *first*
   and falls back to `import.meta.env`, rather than the other way round, so

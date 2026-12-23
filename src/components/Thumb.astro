@@ -1,0 +1,10 @@
+---
+interface Props {
+  src: string;
+  alt?: string;
+}
+
+const { src, alt = '' } = Astro.props;
+---
+{/* the files in /icons/ are logos: smaller inside their box */}
+<span class:list={['th', src.startsWith('/icons/') && 'logo']}><img src={src} alt={alt} loading="lazy" /></span>

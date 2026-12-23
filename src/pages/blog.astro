@@ -1,58 +1,19 @@
 ---
-import Layout from '../layouts/Layout.astro';
-import Header from '../components/Header.astro';
-import Footer from '../components/Footer.astro';
+import Explorer from '../layouts/Explorer.astro';
+import Rows from '../components/Rows.astro';
 import SectionHeader from '../components/SectionHeader.astro';
-import { getPostSummaries } from '../lib/api';
-import type { PostSummary } from '../types/post';
+import { loadSite } from '../lib/backend';
+import { postItems } from '../lib/items';
 
-let posts: PostSummary[] = [];
-let error = false;
-
-try {
-  posts = await getPostSummaries();
-} catch {
-  error = true;
-}
+const site = await loadSite();
+const { posts } = site;
 ---
-<Layout title="blog — propstgonz">
-  <Header activePage="/blog" />
+<Explorer site={site} section="blog" title="blog — propstgonz" description="Posts written in Spanish">
+  <SectionHeader title="blog" as="h1" />
+  <p class="text-xs text-text3 mb-3.5">Posts written in Spanish</p>
 
-  <main id="main" class="max-w-page mx-auto px-5 pb-16">
-    <SectionHeader title="blog" as="h1" class="mb-5" />
+  {!posts && <p class="text-text2">Could not load posts right now. Try again later.</p>}
+  {posts?.length === 0 && <p class="text-text2">Nothing here yet. Check back later.</p>}
 
-    {error && (
-      <p class="text-sm text-text2 font-mono">Could not load posts right now. Try again later.</p>
-    )}
-
-    {!error && posts.length === 0 && (
-      <p class="text-sm text-text2 font-mono">Nothing here yet. Check back later.</p>
-    )}
-
-    <ul class="flex flex-col gap-3 list-none p-0 m-0">
-      {posts.map(post => (
-        <li>
-          <a href={`/posts/${post.slug}`} class="card group flex gap-4 p-4 no-underline text-text hover:border-amber-d transition-colors">
-            {post.image?.url && (
-              <img
-                src={post.image.url}
-                alt={post.image.alt}
-                loading="lazy"
-                class="w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-lg object-contain bg-b1 border border-b1"
-              />
-            )}
-            <div class="min-w-0 flex flex-col justify-center gap-1.5 py-1">
-              <span class="text-base font-semibold font-mono text-text capitalize truncate">{post.title}</span>
-              {post.description && (
-                <span class="text-sm text-text2 leading-relaxed line-clamp-2">{post.description}</span>
-              )}
-            </div>
-            <span class="text-text3 text-lg group-hover:text-amber group-hover:translate-x-0.5 transition-[color,transform] shrink-0 self-center ml-auto" aria-hidden="true">→</span>
-          </a>
-        </li>
-      ))}
-    </ul>
-  </main>
-
-  <Footer />
-</Layout>
+  <Rows items={postItems(posts ?? [])} lang="es" />
+</Explorer>

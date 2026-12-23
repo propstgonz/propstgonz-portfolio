@@ -1,0 +1,26 @@
+---
+// The body of the 404 and 500 pages
+interface Props {
+  code: string;
+  title: string;
+  text: string;
+  /** Full reload on "Go home", so the header scripts start again */
+  reload?: boolean;
+}
+
+const { code, title, text, reload = false } = Astro.props;
+---
+<div class="flex flex-col items-center justify-center text-center gap-3 py-8">
+  <img
+    src="/assets/img/technical-difficulties-tenna.webp"
+    alt="Technical difficulties"
+    width="280"
+    height="205"
+    class="max-w-[280px] w-full h-auto rounded-lg mb-2"
+    loading="eager"
+  />
+  <h1 class="text-6xl font-bold text-amber leading-none">{code}</h1>
+  <p class="text-base text-text font-medium">{title}</p>
+  <p class="text-sm text-text2">{text}</p>
+  <a href="/" data-astro-reload={reload || undefined} class="text-sm text-cyan no-underline mt-2 py-3 hover:underline">← Go home</a>
+</div>

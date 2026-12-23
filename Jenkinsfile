@@ -50,8 +50,6 @@ pipeline {
           if [ -f "$ENV_SOURCE" ]; then cp "$ENV_SOURCE" .env; else echo "WARN: $ENV_SOURCE not found, falling back to the workspace .env if there is one."; fi
           test -f .env || (echo ".env not found: put it at $ENV_SOURCE on the Jenkins host (outside the workspace, so it survives wipes)." && exit 1)
           docker compose config -q
-
-          mkdir -p /media/raid/database/portfolio-counter
         '''
       }
     }
@@ -102,46 +100,34 @@ pipeline {
     stage('Health check') {
       steps {
         script {
-          def containerUp = false
           def healthy = false
 
           for (int i = 1; i <= 6; i++) {
-            containerUp = sh(
+            def running = sh(
               script: "docker inspect -f '{{.State.Running}}' propstgonz-web 2>/dev/null || echo false",
               returnStdout: true
             ).trim() == 'true'
 
-            if (!containerUp) {
+            if (!running) {
               echo "Attempt ${i}/6: container propstgonz-web is not running."
               break
             }
 
-            def ok = sh(
-              script: "docker exec propstgonz-web wget -q -O /dev/null -T 5 http://127.0.0.1:4321/",
-              returnStatus: true
-            ) == 0
-            def code = ok ? '200' : '000'
-
-            if (ok) {
+            if (sh(script: "docker exec propstgonz-web wget -q -O /dev/null -T 5 http://127.0.0.1:4321/", returnStatus: true) == 0) {
               healthy = true
               echo "Health check passed on attempt ${i}."
               break
             }
 
-            echo "Attempt ${i}/6: HTTP ${code} — retrying in 5s..."
+            echo "Attempt ${i}/6: no HTTP 200 yet — retrying in 5s..."
             sleep(time: 5, unit: 'SECONDS')
           }
 
-          if (!containerUp) {
-            echo 'Container exited after deploy — attempting automatic rollback.'
+          if (!healthy) {
+            echo 'The site does not answer 200 — attempting automatic rollback.'
             sh 'docker compose logs --tail=150 propstgonz-web || true'
             attemptRollback()
-            error("Deploy of ${env.GIT_SHA} crashed the container after starting — see logs above.")
-          }
-
-          if (!healthy) {
-            echo 'Container is running but never returned HTTP 200 within 30s — check `docker compose logs propstgonz-web` on the host. Not failing the build over this.'
-            sh 'docker compose logs --tail=80 propstgonz-web || true'
+            error("Deploy of ${env.GIT_SHA} never answered HTTP 200 — see logs above.")
           }
         }
       }
@@ -156,7 +142,7 @@ pipeline {
       echo "Frontend deployed — commit ${env.GIT_SHA}."
     }
     failure {
-      echo 'Build failed, or the deploy crashed and was rolled back — see the failed stage above for details.'
+      echo 'Build failed, or the deploy did not come up and was rolled back — see the failed stage above for details.'
     }
   }
 }

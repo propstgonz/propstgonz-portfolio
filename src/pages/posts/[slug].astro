@@ -1,58 +1,31 @@
 ---
-import Layout from '../../layouts/Layout.astro';
-import Header from '../../components/Header.astro';
-import Footer from '../../components/Footer.astro';
-import { getPosts, getPostContent, slugFromUrl } from '../../lib/api';
-import { markdownToHtml } from '../../lib/markdown';
-import { parseFrontmatter } from '../../lib/frontmatter';
-import type { PostFrontmatter } from '../../lib/frontmatter';
+import Explorer from '../../layouts/Explorer.astro';
+import { getPost, loadSite } from '../../lib/backend';
+import { renderMarkdown } from '../../lib/render';
 
 const { slug } = Astro.params;
-if (!slug) return Astro.redirect('/blog');
+// the backend's slugs: anything else (such as %2e, a "." in its URL) is not worth asking for
+if (!slug || !/^[\p{L}\p{M}\p{N}_-]+$/u.test(slug)) return Astro.redirect('/blog');
 
-let html = '';
-let title = slug.replace(/-/g, ' ');
-let meta: PostFrontmatter = {};
+// No try/catch: with the backend down this must be the 500 page, not a redirect
+const [post, site] = await Promise.all([getPost(slug), loadSite()]);
+if (!post) return Astro.redirect('/blog');
 
-try {
-  const posts = await getPosts();
-  const match = posts.find(p => slugFromUrl(p.url) === slug);
-
-  if (!match) return Astro.redirect('/blog');
-
-  const raw = await getPostContent(match.url);
-  const { data, body } = parseFrontmatter(raw);
-
-  meta = data;
-  title = data.title ?? title;
-  html = markdownToHtml(body);
-} catch {
-  return Astro.redirect('/blog');
-}
+const html = renderMarkdown(post.body);
 ---
-<Layout title={`${title} — propstgonz`}>
-  <Header activePage="/blog" />
-
-  <main id="main" class="max-w-page mx-auto px-5 pb-16">
-    <article lang="es" class="max-w-[68ch]">
-      <a href="/blog" class="inline-block py-3 -mt-3 mb-3 font-mono text-xs text-text3 hover:text-amber transition-colors">← back to blog</a>
-      <h1 class="text-2xl font-bold text-amber font-mono tracking-tight mb-2 wrap-anywhere">{title}</h1>
-      {(meta.pubDate || meta.author) && (
-        <p class="text-xs font-mono text-text3 mb-6">
-          {meta.author}{meta.author && meta.pubDate && ' — '}{meta.pubDate && <time datetime={meta.pubDate}>{meta.pubDate}</time>}
+<Explorer site={site} section="blog" slug={slug} title={`${post.title} — propstgonz`} description={post.description}>
+  <article lang="es">
+    <header class="mb-5">
+      <h1 class="title">{post.title}</h1>
+      {(post.pubDate || post.author) && (
+        <p class="text-xs text-text3 mt-1.5">
+          {post.author}{post.author && post.pubDate && ' — '}{post.pubDate && <time datetime={post.pubDate}>{post.pubDate}</time>}
         </p>
       )}
-      {meta.image?.url && (
-        <img
-          src={meta.image.url}
-          alt={meta.image.alt ?? ''}
-          class="w-full max-h-[420px] object-contain bg-b1 rounded-lg border border-b1 mb-6"
-        />
-      )}
-      <div class="prose-post" set:html={html} />
-      <a href="/blog" class="inline-block py-3 mt-7 -mb-3 font-mono text-xs text-text3 hover:text-amber transition-colors">← back to blog</a>
-    </article>
-  </main>
-
-  <Footer />
-</Layout>
+    </header>
+    {post.image?.url && (
+      <img src={post.image.url} alt={post.image.alt ?? ''} class="w-full max-h-[420px] object-contain bg-b1 rounded-lg border border-b1 mb-6" />
+    )}
+    <div class="prose" set:html={html} />
+  </article>
+</Explorer>

@@ -9,12 +9,6 @@ services:
     env_file: .env
     environment:
       API_URL: http://propstgonz-backend:3000
-      COUNTER_FILE: /data/counter.json
-      METRICS_FILE: /data/metrics.json
-    ports:
-      - '4321:4321'
-    volumes:
-      - /media/raid/database/portfolio-counter:/data
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.web.rule=Host(`propstgonz.baronette.es`)"
@@ -22,8 +16,18 @@ services:
       - "traefik.http.routers.web.tls.certresolver=letsencrypt"
       - "traefik.http.services.web.loadbalancer.server.port=4321"
       - "traefik.http.middlewares.web-compress.compress=true"
+      # compressing the attachments downloaded from the panel would break resuming them
+      - "traefik.http.middlewares.web-compress.compress.excludedcontenttypes=application/octet-stream,text/event-stream"
       - "traefik.http.middlewares.no-buffer.headers.customResponseHeaders.X-Accel-Buffering=no"
+      # the app sets its security headers itself, but static files do not go through it
+      - "traefik.http.middlewares.no-buffer.headers.contenttypenosniff=true"
       - "traefik.http.routers.web.middlewares=web-compress,no-buffer"
+      # plain http only redirects to https
+      - "traefik.http.routers.web-http.rule=Host(`propstgonz.baronette.es`)"
+      - "traefik.http.routers.web-http.entrypoints=web"
+      - "traefik.http.routers.web-http.middlewares=web-https"
+      - "traefik.http.middlewares.web-https.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.web-https.redirectscheme.permanent=true"
     networks:
       - traefik-net
 

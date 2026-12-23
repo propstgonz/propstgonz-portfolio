@@ -1,17 +1,12 @@
 ---
-import Layout from '../layouts/Layout.astro';
-import Header from '../components/Header.astro';
-import Footer from '../components/Footer.astro';
+import Explorer from '../layouts/Explorer.astro';
 import Faq from '../components/Faq.astro';
 import SectionHeader from '../components/SectionHeader.astro';
+import { loadSite } from '../lib/backend';
+
+const site = await loadSite();
 ---
-<Layout title="faq — propstgonz" description="Frequently asked questions.">
-  <Header activePage="/faq" />
-
-  <main id="main" class="max-w-page mx-auto px-5 pb-16">
-    <SectionHeader title="faq" as="h1" class="mb-5" />
-    <Faq />
-  </main>
-
-  <Footer />
-</Layout>
+<Explorer site={site} section="faq" title="faq — propstgonz" description="Frequently asked questions.">
+  <SectionHeader title="faq" as="h1" />
+  <Faq />
+</Explorer>

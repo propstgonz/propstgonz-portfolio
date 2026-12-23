@@ -1,0 +1,14 @@
+---
+// Must not depend on the backend: it is what shows when the backend is down
+import Layout from '../layouts/Layout.astro';
+import Footer from '../components/Footer.astro';
+import Oops from '../components/Oops.astro';
+---
+<Layout title="500 — propstgonz" noindex>
+  <div class="app bare">
+    <main id="view" class="card col view" tabindex="-1">
+      <Oops code="500" title="The site can't load its content right now." text="Try again in a moment." reload />
+    </main>
+    <Footer />
+  </div>
+</Layout>

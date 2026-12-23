@@ -1,0 +1,26 @@
+---
+import type { Item } from '../lib/items';
+import DotBreaks from './DotBreaks.astro';
+import Thumb from './Thumb.astro';
+
+interface Props {
+  items: Item[];
+  current?: string;
+  /** "page" when the current item is the page on screen, "true" when the page is inside it */
+  mark?: 'page' | 'true';
+  lang?: string;
+}
+
+const { items, current, mark = 'page', lang } = Astro.props;
+---
+<ul class="items">
+  {items.map(item => (
+    <li>
+      <a href={item.href} lang={lang} aria-current={item.id === current ? mark : undefined} class:list={[item.image && 'has']}>
+        {item.image && <Thumb src={item.image} />}
+        <b><DotBreaks text={item.label} /></b>
+        {item.count !== undefined && <span class="count">{item.count}</span>}
+      </a>
+    </li>
+  ))}
+</ul>

@@ -1,0 +1,10 @@
+---
+// A name that is a domain breaks after a dot, not in the middle of a word.
+// Not before a digit: a version number stays whole.
+interface Props {
+  text: string;
+}
+
+const { text } = Astro.props;
+---
+{text.split(/(?<=\.)(?!\d)/).map(part => <>{part}<wbr /></>)}

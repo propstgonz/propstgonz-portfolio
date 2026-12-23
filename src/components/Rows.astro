@@ -1,0 +1,26 @@
+---
+import type { Item } from '../lib/items';
+import DotBreaks from './DotBreaks.astro';
+import Thumb from './Thumb.astro';
+
+interface Props {
+  items: Item[];
+  lang?: string;
+}
+
+const { items, lang } = Astro.props;
+---
+<ul class="rows">
+  {items.map(item => (
+    <li>
+      <a href={item.href} lang={lang}>
+        {item.image && <Thumb src={item.image} />}
+        <div class="min-w-0">
+          <b><DotBreaks text={item.label} /></b>
+          <p>{item.summary}</p>
+        </div>
+        <i aria-hidden="true">→</i>
+      </a>
+    </li>
+  ))}
+</ul>

@@ -1,11 +1,14 @@
 ---
-import type { Computer } from '../types/computer';
+import type { Computer } from '../types/content';
 
 interface Props {
   pc: Computer;
+  /** h1 on the page of one rig, h2 in the list */
+  as?: 'h1' | 'h2';
+  href?: string;
 }
 
-const { pc } = Astro.props;
+const { pc, as: Title = 'h2', href } = Astro.props;
 
 const OS_LOGOS: Record<string, string> = {
   windows: `  ██████  ██████
@@ -54,26 +57,16 @@ const getLogo = (os: string) => {
 const logo = getLogo(pc.os);
 ---
 
-<div class="card p-4 sm:p-6 flex gap-6 font-mono w-full">
-  <div class="flex-shrink-0 text-sm hidden sm:block leading-tight select-none" aria-hidden="true" style={`color: ${pc.color}`}>
-    <pre>{logo}</pre>
-  </div>
-  <div class="flex-1 min-w-0 flex flex-col justify-center">
-    <h3 class="text-lg font-bold mb-3 border-b border-b1 pb-1 flex flex-wrap items-center justify-between gap-x-3" style={`color: ${pc.color}`}>
-      <span>{pc.name}</span>
-      <span class="text-xs font-normal text-text3">[ {pc.role} ]</span>
-    </h3>
-    <div class="text-sm space-y-1">
-      <p>
-        <span class="font-semibold" style={`color: ${pc.color}`}>os</span>: {pc.os}
-      </p>
-      {
-        pc.specs.map((spec) => (
-          <p>
-            <span class="font-semibold" style={`color: ${pc.color}`}>{spec.label.toLowerCase()}</span>: {spec.value}
-          </p>
-        ))
-      }
-    </div>
+<div class="rig" style={`--c: ${pc.color}`}>
+  <pre aria-hidden="true">{logo}</pre>
+  <div class="min-w-0">
+    <Title>{href ? <a href={href}>{pc.name}</a> : pc.name}</Title>
+    <p>{pc.role}</p>
+    <dl>
+      <div><dt>os</dt><dd>{pc.os}</dd></div>
+      {pc.specs.map((spec) => (
+        <div><dt>{spec.label.toLowerCase()}</dt><dd>{spec.value}</dd></div>
+      ))}
+    </dl>
   </div>
 </div>

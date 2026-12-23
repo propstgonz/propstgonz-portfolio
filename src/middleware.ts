@@ -1,4 +1,11 @@
 import { defineMiddleware } from 'astro:middleware';
+import { env, sendVisit } from './lib/backend';
+// only for its side effect: it has to see every request from the start
+import './lib/backpressure';
+import { CONSENT_COOKIE, SESSION_COOKIE } from './lib/consent';
+import { isLanIp, resolveClientIp } from './lib/ip';
+import { bodyLimit, bodyRefusal, isSameOrigin, startSession } from './lib/session';
+import { isPageView, isPanelRoute, visitOf } from './lib/visits';
 
 const SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
 const FORM_CONTENT_TYPES = [
@@ -7,24 +14,65 @@ const FORM_CONTENT_TYPES = [
   'text/plain',
 ];
 
-export const onRequest = defineMiddleware(({ request, url, isPrerendered }, next) => {
-  if (isPrerendered || SAFE_METHODS.includes(request.method)) return next();
-
+function isFormLike(request: Request): boolean {
   const contentType = request.headers.get('content-type');
-  const isFormLike =
-    !contentType || FORM_CONTENT_TYPES.some((t) => contentType.toLowerCase().includes(t));
+  return !contentType || FORM_CONTENT_TYPES.some((t) => contentType.toLowerCase().includes(t));
+}
 
-  if (!isFormLike) return next();
+export const onRequest = defineMiddleware(async (context, next) => {
+  const { request, url, isPrerendered, routePattern, cookies } = context;
+  if (isPrerendered) return next();
 
-  const proto =
-    request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() ||
-    url.protocol.replace(':', '');
+  const ip = resolveClientIp(context);
+  const lan = isLanIp(ip, env('LAN_NETWORKS'));
+  // routePattern is the route Astro is about to run, so no spelling of the URL gets around this
+  const panel = isPanelRoute(routePattern);
+  const hidden = panel && !lan;
+  // before next(): the layout writes it in the page
+  context.locals.visit = crypto.randomUUID();
 
-  if (request.headers.get('origin') !== `${proto}://${url.host}`) {
-    return new Response(`Cross-site ${request.method} form submissions are forbidden`, {
-      status: 403,
+  // Forms from another site are refused everywhere; in the panel, every change.
+  // A hidden panel only gets the check every other page has, so it cannot be told apart
+  const needsOrigin =
+    !SAFE_METHODS.includes(request.method) && ((panel && !hidden) || isFormLike(request));
+  const forbidden = needsOrigin && !isSameOrigin(request, url);
+
+  // An empty 404 makes Astro render the same page as for any address that does not exist
+  if (hidden && !forbidden) return new Response(null, { status: 404 });
+
+  // Before anything reads the body, or it would all be held in memory
+  const limit = hidden ? undefined : bodyLimit(routePattern, context.params.path);
+  const refused = limit && bodyRefusal(request, limit[0]);
+
+  let response: Response;
+  if (forbidden) {
+    response = new Response(`Cross-site ${request.method} requests are forbidden`, { status: 403 });
+  } else if (refused) {
+    // close: or Node goes on taking in what is left of the body
+    response = Response.json({ error: limit![1] }, { status: refused, headers: { Connection: 'close' } });
+  } else {
+    response = await next();
+  }
+
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('X-Frame-Options', 'DENY');
+  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (panel && !hidden) {
+    response.headers.set('Cache-Control', 'no-store');
+    response.headers.set('X-Robots-Tag', 'noindex');
+    response.headers.set('Referrer-Policy', 'no-referrer');
+    response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+  }
+
+  if (isPageView(request, response, routePattern)) {
+    let session: string | undefined;
+    if (cookies.get(CONSENT_COOKIE)?.value === 'accepted') session = startSession(cookies);
+    else if (cookies.has(SESSION_COOKIE)) cookies.delete(SESSION_COOKIE, { path: '/' });
+    // not awaited: a slow or broken backend must not delay the page
+    sendVisit(visitOf(context.locals.visit, request, url, ip, lan, session)).catch((err) => {
+      console.error('[visits]', err.message);
     });
   }
 
-  return next();
+  return response;
 });
