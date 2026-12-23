@@ -425,7 +425,8 @@
     .faq summary { min-height: 44px; }
     .app :is(.btn-primary, .btn-secondary) { min-height: 44px; }
 
-    .foot { justify-content: space-between; gap: 12px; padding-bottom: 6px; }
+    /* wraps on the narrowest screens instead of scrolling sideways */
+    .foot { flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding-bottom: 6px; }
     .foot .info { flex-direction: column; gap: 0; text-align: center; }
     .foot .keys { display: none; }
     .foot .up { display: inline-grid; place-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--color-b2); border-radius: 8px; color: var(--color-text); font-size: 13px; }

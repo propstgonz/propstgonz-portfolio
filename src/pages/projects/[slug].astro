@@ -19,7 +19,8 @@ const links = [
   <div class="top">
     {image && <Thumb src={image} />}
     <div class="min-w-0">
-      <h1 class="title">{project.name}</h1>
+      {/* a name that is a domain breaks after a dot, not in the middle of a word */}
+      <h1 class="title">{project.name.split(/(?<=\.)/).map(part => <>{part}<wbr /></>)}</h1>
       <p class="lead">{project.tagline}</p>
     </div>
   </div>
