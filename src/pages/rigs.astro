@@ -1,22 +1,14 @@
 ---
-import Layout from '../layouts/Layout.astro';
-import Header from '../components/Header.astro';
-import Footer from '../components/Footer.astro';
+import Explorer from '../layouts/Explorer.astro';
 import PCInfo from '../components/PCInfo.astro';
 import SectionHeader from '../components/SectionHeader.astro';
-import { getContent } from '../lib/backend';
+import { loadSite } from '../lib/backend';
 
-const { rigs } = await getContent();
+const site = await loadSite();
 ---
-<Layout title="rigs — propstgonz" description="My machines: hardware, OS and self-hosting setup.">
-  <Header activePage="/rigs" />
-
-  <main id="main" class="max-w-page mx-auto px-5 pb-16">
-    <SectionHeader title="rigs" as="h1" class="mb-4" />
-    <div class="flex flex-col gap-4">
-      {rigs.map(pc => <PCInfo pc={pc} />)}
-    </div>
-  </main>
-
-  <Footer />
-</Layout>
+<Explorer site={site} section="rigs" title="rigs — propstgonz" description="My machines: hardware, OS and self-hosting setup.">
+  <SectionHeader title="rigs" as="h1" />
+  <div class="grid gap-10">
+    {site.content.rigs.map(pc => <PCInfo pc={pc} href={`/rigs/${pc.id}`} />)}
+  </div>
+</Explorer>

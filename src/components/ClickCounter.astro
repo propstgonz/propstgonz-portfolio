@@ -1,25 +1,22 @@
 ---
+// Drawn twice: in the header and, for phones, under "about me"
 ---
-<button
-  id="click-counter"
-  type="button"
-  class="card w-full py-5 px-6 text-center cursor-pointer select-none relative overflow-hidden hover:border-amber-d hover:bg-amber/5 active:scale-[0.99] transition-colors"
-  aria-label="Add one to the global click counter"
->
-  <span class="block text-xs uppercase tracking-wider text-text3 mb-1 font-mono">total clicks</span>
-  <span id="counter-num" class="block text-4xl font-bold text-amber font-mono leading-none tracking-tight">0</span>
+<button type="button" class="clicks" data-count aria-label="Add one to the global click counter">
+  <span class="label">total clicks</span>
+  <b data-clicks>0</b>
 </button>
 
 <script>
   const API_URL = '/api/counter';
 
-  function fmt(n: number) {
-    return n.toLocaleString('es-ES');
-  }
+  // the last number seen, so a new page doesn't start at 0
+  let count: number | null = null;
 
-  async function fetchCount(): Promise<number | null> {
+  async function request(method: 'GET' | 'POST'): Promise<number | null> {
     try {
-      const res = await fetch(API_URL);
+      const res = await fetch(API_URL, method === 'POST'
+        ? { method, headers: { 'Content-Type': 'application/json' }, body: '{}' }
+        : undefined);
       if (!res.ok) return null;
       const data = await res.json();
       return typeof data.count === 'number' ? data.count : null;
@@ -28,18 +25,15 @@
     }
   }
 
-  async function incrementCount(): Promise<number | null> {
-    try {
-      const res = await fetch(API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{}',
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
-      return typeof data.count === 'number' ? data.count : null;
-    } catch {
-      return null;
+  function show(n: number, animate = false) {
+    count = n;
+    for (const el of document.querySelectorAll<HTMLElement>('[data-clicks]')) {
+      el.textContent = n.toLocaleString('es-ES');
+      if (animate) {
+        el.classList.remove('bump');
+        void el.offsetWidth;
+        el.classList.add('bump');
+      }
     }
   }
 
@@ -52,22 +46,21 @@
     liveSource.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
-        if (typeof data.count !== 'number') return;
-        const numEl = document.getElementById('counter-num');
-        if (numEl) setDisplay(numEl, data.count, true);
+        if (typeof data.count === 'number') show(data.count, true);
       } catch {
       }
     };
   }
 
-  function setDisplay(numEl: HTMLElement, n: number, animate = false) {
-    numEl.textContent = fmt(n);
-    if (animate) {
-      numEl.classList.remove('bump');
-      void numEl.offsetWidth;
-      numEl.classList.add('bump');
-    }
-  }
+  // A page left behind stays in the browser's memory with its connection open, and there
+  // are only six per site over HTTP/1.1: close it, and open it again on "back"
+  window.addEventListener('pagehide', () => {
+    liveSource?.close();
+    liveSource = null;
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) connectLive();
+  });
 
   function spawnFloat(card: HTMLElement, x: number, y: number) {
     const f = document.createElement('span');
@@ -80,11 +73,11 @@
     f.addEventListener('animationend', () => f.remove());
   }
 
-  async function handleClick(card: HTMLElement, numEl: HTMLElement, e: MouseEvent) {
-    const next = await incrementCount();
+  async function handleClick(card: HTMLElement, e: MouseEvent) {
+    const next = await request('POST');
     if (next === null) return;
 
-    setDisplay(numEl, next, true);
+    show(next, true);
 
     if (e.detail > 0) {
       const rect = card.getBoundingClientRect();
@@ -93,29 +86,20 @@
   }
 
   function setup() {
-    const card = document.getElementById('click-counter');
-    const numEl = document.getElementById('counter-num');
-    if (!card || !numEl) return;
+    const cards = document.querySelectorAll<HTMLElement>('[data-count]');
+    if (!cards.length) return;
 
-    fetchCount().then((n) => {
-      if (n !== null) setDisplay(numEl, n);
+    request('GET').then((n) => {
+      if (n !== null) show(n);
     });
 
     connectLive();
 
-    card.addEventListener('click', (e) => handleClick(card, numEl, e));
+    for (const card of cards) card.addEventListener('click', (e) => handleClick(card, e));
   }
 
+  document.addEventListener('astro:after-swap', () => {
+    if (count !== null) show(count);
+  });
   document.addEventListener('astro:page-load', setup);
 </script>
-
-<style>
-  #counter-num.bump {
-    animation: bump 0.25s ease;
-  }
-
-  @keyframes bump {
-    0% { transform: scale(1.2); }
-    100% { transform: scale(1); }
-  }
-</style>

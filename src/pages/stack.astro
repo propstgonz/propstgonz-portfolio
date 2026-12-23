@@ -1,0 +1,13 @@
+---
+import Explorer from '../layouts/Explorer.astro';
+import SectionHeader from '../components/SectionHeader.astro';
+import Tools from '../components/Tools.astro';
+import { loadSite } from '../lib/backend';
+
+const site = await loadSite();
+const description = site.content.tools.map(t => t.name).join(', ');
+---
+<Explorer site={site} section="stack" title="stack — propstgonz" description={description}>
+  <SectionHeader title="stack" as="h1" />
+  <Tools />
+</Explorer>

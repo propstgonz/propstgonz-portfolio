@@ -2,26 +2,13 @@
 // Must not depend on the backend: it is what shows when the backend is down
 import Layout from '../layouts/Layout.astro';
 import Footer from '../components/Footer.astro';
+import Oops from '../components/Oops.astro';
 ---
-
 <Layout title="500 — propstgonz" noindex>
-  <main id="main" class="max-w-page mx-auto px-5 py-16 font-mono">
-    <div class="flex flex-col items-center justify-center text-center gap-3">
-      <img
-        src="/assets/img/technical-difficulties-tenna.webp"
-        alt="Technical difficulties"
-        width="280"
-        height="205"
-        class="max-w-[280px] rounded-lg mb-2"
-        loading="eager"
-      />
-      <h1 class="text-6xl font-bold text-amber font-mono leading-none">500</h1>
-      <p class="text-base text-text font-medium">The site can't load its content right now.</p>
-      <p class="text-sm text-text2">Try again in a moment.</p>
-      {/* full reload, so the header scripts start again */}
-      <a href="/" data-astro-reload class="text-sm text-cyan no-underline mt-2 py-2 hover:underline">← Go home</a>
-    </div>
-  </main>
-
-  <Footer />
+  <div class="app bare">
+    <main id="main" class="card col view">
+      <Oops code="500" title="The site can't load its content right now." text="Try again in a moment." reload />
+    </main>
+    <Footer />
+  </div>
 </Layout>

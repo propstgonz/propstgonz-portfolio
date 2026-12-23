@@ -1,0 +1,135 @@
+---
+// The file explorer: path on top, three columns, footer.
+// Left and middle columns say where you are; the page fills the right one.
+import Layout from './Layout.astro';
+import AboutMe from '../components/AboutMe.astro';
+import Avatar from '../components/Avatar.astro';
+import ClickCounter from '../components/ClickCounter.astro';
+import Footer from '../components/Footer.astro';
+import IP from '../components/IP.astro';
+import ItemList from '../components/ItemList.astro';
+import SectionHeader from '../components/SectionHeader.astro';
+import Socials from '../components/Socials.astro';
+import Typewriter from '../components/Typewriter.astro';
+import type { Site } from '../lib/backend';
+import { postItems, projectItems, type Item } from '../lib/items';
+
+interface Props {
+  site: Site;
+  title: string;
+  description?: string;
+  noindex?: boolean;
+  /** Entry of the home list this page belongs to */
+  section: string;
+  /** Project, rig or post that is open */
+  slug?: string;
+  /** Index of the documentation, only on /projects/x/docs */
+  contents?: { id: string; title: string }[];
+}
+
+const { site, title, description, noindex, section, slug, contents } = Astro.props;
+const { content, projects, posts } = site;
+
+const folders: Record<string, Item[]> = {
+  projects: projectItems(projects),
+  rigs: content.rigs.map(r => ({ id: r.id, label: r.id, href: `/rigs/${r.id}` })),
+  blog: postItems(posts ?? []),
+};
+const folder = folders[section];
+
+const home: Item[] = [
+  // already on /, it only scrolls down to the text (on a phone it is below the list)
+  { id: 'philosophy', label: 'philosophy', href: Astro.url.pathname === '/' ? '#view' : '/' },
+  { id: 'contact', label: 'contact', href: '/contact' },
+  { id: 'projects', label: 'projects/', href: '/projects', count: projects.length },
+  { id: 'rigs', label: 'rigs/', href: '/rigs', count: content.rigs.length },
+  { id: 'blog', label: 'blog/', href: '/blog', count: posts?.length },
+  { id: 'stack', label: 'stack', href: '/stack' },
+  { id: 'faq', label: 'faq', href: '/faq' },
+  { id: 'links', label: 'links', href: '/links' },
+  { id: 'changelog', label: 'changelog', href: '/changelog' },
+];
+
+const crumbs = [{ label: `~${content.about.name}`, href: '/' }];
+if (section !== 'philosophy') crumbs.push({ label: section, href: `/${section}` });
+if (slug) crumbs.push({ label: slug, href: '' });
+
+// ← goes up one level, → goes in
+const up = contents ? `/projects/${slug}` : crumbs.at(-2)?.href;
+let enter: string | undefined;
+if (!slug) enter = folder?.[0]?.href;
+else if (!contents && section === 'projects' && projects.find(p => p.slug === slug)?.hasDoc) {
+  enter = `/projects/${slug}/docs`;
+}
+---
+<Layout title={title} description={description} noindex={noindex}>
+  <div class="app">
+    <header class="card head">
+      <div transition:persist transition:name="avatar">
+        <Avatar name={content.about.name} />
+      </div>
+      <div class="min-w-0">
+        <nav aria-label="Path">
+          <ol class="path">
+            {crumbs.map((crumb, i) => (
+              <li>
+                {i === crumbs.length - 1
+                  ? <span aria-current="page">{crumb.label}</span>
+                  : <a href={crumb.href}>{crumb.label}</a>}
+              </li>
+            ))}
+          </ol>
+        </nav>
+        <div transition:persist transition:name="typewriter">
+          <Typewriter />
+        </div>
+      </div>
+      <ClickCounter />
+    </header>
+
+    {/* A column keeps its name from page to page, so it slides instead of being redrawn */}
+    <main id="main" class:list={['cols', section === 'philosophy' && 'is-home']} data-up={up} data-enter={enter}>
+      {contents ? (
+        <nav class="card col parent" aria-label="Projects" data-col="c-projects" transition:name="c-projects" transition:animate="initial">
+          <SectionHeader title="projects" />
+          <ItemList items={folder.map(p => ({ ...p, image: undefined }))} current={slug} mark="true" />
+        </nav>
+      ) : slug ? (
+        <nav class="card col parent" aria-label="Sections" data-col="c-home" transition:name="c-home" transition:animate="initial">
+          <SectionHeader title="home" />
+          <ItemList items={home} current={section} mark="true" />
+        </nav>
+      ) : (
+        <aside class="card col parent me" aria-label="About me" data-col="c-me" transition:name="c-me" transition:animate="initial">
+          <AboutMe />
+          <Socials />
+          <ClickCounter />
+          <IP />
+        </aside>
+      )}
+
+      {contents ? (
+        <nav class="card col now" aria-label="Sections of this document" data-col="c-doc" transition:name="c-doc" transition:animate="initial">
+          <SectionHeader title="contents" />
+          <ItemList items={contents.map(s => ({ id: s.id, label: s.title, href: `#${s.id}` }))} current={contents[0]?.id} mark="true" />
+        </nav>
+      ) : slug ? (
+        <nav class="card col now" aria-label={section} data-col={`c-${section}`} transition:name={`c-${section}`} transition:animate="initial">
+          <SectionHeader title={section} />
+          <ItemList items={folder} current={slug} lang={section === 'blog' ? 'es' : undefined} />
+        </nav>
+      ) : (
+        <nav class="card col now" aria-label="Sections" data-col="c-home" transition:name="c-home" transition:animate="initial">
+          <SectionHeader title="home" />
+          <ItemList items={home} current={section} />
+        </nav>
+      )}
+
+      <section id="view" class="card col view" tabindex="0" aria-label="Preview" transition:name="c-view" transition:animate="initial">
+        <slot />
+      </section>
+    </main>
+
+    <Footer up={up} />
+  </div>
+</Layout>

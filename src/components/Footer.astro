@@ -1,3 +1,28 @@
-<footer class="max-w-page mx-auto px-5 py-8 text-center text-xs text-text3 font-mono">
-  <p>last rebuild: {import.meta.env.BUILD_DATE}</p>
+---
+interface Props {
+  /** Page one level up, for the button phones show */
+  up?: string;
+}
+
+const { up } = Astro.props;
+const time = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
+---
+<footer class="foot">
+  {up && <a class="up" href={up}>↑ go up</a>}
+  <span class="keys"><kbd>↑ ↓</kbd> choose &nbsp; <kbd>→</kbd> open &nbsp; <kbd>←</kbd> go up</span>
+  <span class="info">
+    <span>last rebuild: {import.meta.env.BUILD_DATE}</span>
+    <span><span data-clock>{time}</span> in Galicia</span>
+  </span>
+  <button type="button" data-open-consent>privacy</button>
 </footer>
+
+<script>
+  function tick() {
+    const time = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
+    for (const el of document.querySelectorAll('[data-clock]')) el.textContent = time;
+  }
+
+  document.addEventListener('astro:page-load', tick);
+  setInterval(tick, 5000);
+</script>

@@ -1,0 +1,10 @@
+---
+import Explorer from '../layouts/Explorer.astro';
+import ContForm from '../components/ContForm.astro';
+import { loadSite } from '../lib/backend';
+
+const site = await loadSite();
+---
+<Explorer site={site} section="contact" title="contact — propstgonz" description="Reach me.">
+  <ContForm as="h1" />
+</Explorer>

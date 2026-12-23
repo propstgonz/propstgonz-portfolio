@@ -1,0 +1,30 @@
+---
+import Explorer from '../../../layouts/Explorer.astro';
+import Thumb from '../../../components/Thumb.astro';
+import { getProject, loadSite } from '../../../lib/backend';
+import { projectItems } from '../../../lib/items';
+import { renderDoc } from '../../../lib/render';
+
+const site = await loadSite();
+const project = site.projects.find(p => p.slug === Astro.params.slug);
+if (!project) return new Response(null, { status: 404 });
+
+const card = `/projects/${project.slug}`;
+const doc = project.hasDoc ? (await getProject(project.slug))?.doc : undefined;
+if (!doc) return Astro.redirect(card);
+
+const { html, sections } = renderDoc(doc);
+const { image } = projectItems([project])[0];
+---
+<Explorer site={site} section="projects" slug={project.slug} contents={sections} title={`${project.name} documentation — propstgonz`} description={project.tagline}>
+  <article class="doc">
+    <div class="top">
+      {image && <Thumb src={image} />}
+      <div class="min-w-0">
+        <h1 class="title">{project.name}</h1>
+        <p class="lead">{project.tagline}</p>
+      </div>
+    </div>
+    <div class="prose" set:html={html} />
+  </article>
+</Explorer>

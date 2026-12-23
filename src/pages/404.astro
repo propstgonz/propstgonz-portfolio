@@ -1,35 +1,24 @@
 ---
+import Explorer from '../layouts/Explorer.astro';
 import Layout from '../layouts/Layout.astro';
-import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
-import { getContent } from '../lib/backend';
+import Oops from '../components/Oops.astro';
+import { loadSite } from '../lib/backend';
 
-// The header needs content: without the backend, show the 404 without it
-const hasContent = await getContent().then(
-  () => true,
-  () => false,
-);
+// The columns need content: without the backend, show the 404 without them
+const site = await loadSite().catch(() => null);
+const title = '404 — propstgonz';
+const message = { code: '404', title: 'Page not found.', text: "Whatever you were looking for, I probably didn't make it yet." };
 ---
-
-<Layout title="404 — propstgonz" noindex>
-  {hasContent && <Header />}
-
-  <main id="main" class="max-w-page mx-auto px-5 py-16 font-mono">
-    <div class="flex flex-col items-center justify-center text-center gap-3">
-      <img
-        src="/assets/img/technical-difficulties-tenna.webp"
-        alt="Technical difficulties"
-        width="280"
-        height="205"
-        class="max-w-[280px] rounded-lg mb-2"
-        loading="eager"
-      />
-      <h1 class="text-6xl font-bold text-amber font-mono leading-none">404</h1>
-      <p class="text-base text-text font-medium">Page not found.</p>
-      <p class="text-sm text-text2">Whatever you were looking for, I probably didn't make it yet.</p>
-      <a href="/" class="text-sm text-cyan no-underline mt-2 py-2 hover:underline">← Go home</a>
+{site ? (
+  <Explorer site={site} section="404" title={title} noindex>
+    <Oops {...message} />
+  </Explorer>
+) : (
+  <Layout title={title} noindex>
+    <div class="app bare">
+      <main id="main" class="card col view"><Oops {...message} /></main>
+      <Footer />
     </div>
-  </main>
-
-  <Footer />
-</Layout>
+  </Layout>
+)}

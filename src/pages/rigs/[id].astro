@@ -1,0 +1,12 @@
+---
+import Explorer from '../../layouts/Explorer.astro';
+import PCInfo from '../../components/PCInfo.astro';
+import { loadSite } from '../../lib/backend';
+
+const site = await loadSite();
+const pc = site.content.rigs.find(r => r.id === Astro.params.id);
+if (!pc) return new Response(null, { status: 404 });
+---
+<Explorer site={site} section="rigs" slug={pc.id} title={`${pc.name} — propstgonz`} description={`${pc.role} · ${pc.os}`}>
+  <PCInfo pc={pc} as="h1" />
+</Explorer>

@@ -3,7 +3,7 @@ import { getContent } from '../lib/backend';
 
 const { typewriter } = (await getContent()).about;
 ---
-<p class="font-mono text-sm text-cyan leading-[18px] min-h-[72px] sm:min-h-[54px] md:min-h-[36px]" id="tw-text" aria-hidden="true" data-messages={JSON.stringify(typewriter)}><span class="animate-blink">|</span></p>
+<p class="tw" id="tw-text" aria-hidden="true" data-messages={JSON.stringify(typewriter)}></p>
 <p class="sr-only">{typewriter[0]}</p>
 
 <script>
