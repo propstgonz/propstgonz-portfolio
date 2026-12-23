@@ -1,5 +1,6 @@
 ---
 import type { Item } from '../lib/items';
+import DotBreaks from './DotBreaks.astro';
 import Thumb from './Thumb.astro';
 
 interface Props {
@@ -17,7 +18,7 @@ const { items, current, mark = 'page', lang } = Astro.props;
     <li>
       <a href={item.href} lang={lang} aria-current={item.id === current ? mark : undefined} class:list={[item.image && 'has']}>
         {item.image && <Thumb src={item.image} />}
-        <b>{item.label}</b>
+        <b><DotBreaks text={item.label} /></b>
         {item.count !== undefined && <span class="count">{item.count}</span>}
       </a>
     </li>

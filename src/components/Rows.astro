@@ -1,5 +1,6 @@
 ---
 import type { Item } from '../lib/items';
+import DotBreaks from './DotBreaks.astro';
 import Thumb from './Thumb.astro';
 
 interface Props {
@@ -15,7 +16,7 @@ const { items, lang } = Astro.props;
       <a href={item.href} lang={lang}>
         {item.image && <Thumb src={item.image} />}
         <div class="min-w-0">
-          <b>{item.label}</b>
+          <b><DotBreaks text={item.label} /></b>
           <p>{item.summary}</p>
         </div>
         <i aria-hidden="true">→</i>
