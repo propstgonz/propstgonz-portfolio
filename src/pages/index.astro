@@ -1,15 +1,32 @@
 ---
 import Explorer from '../layouts/Explorer.astro';
-import ContForm from '../components/ContForm.astro';
-import SectionHeader from '../components/SectionHeader.astro';
+import Rows from '../components/Rows.astro';
 import { loadSite } from '../lib/backend';
+import { projectItems } from '../lib/items';
 
 // Load before rendering: a failure here gives the 500 page, while inside a component
 // it would cut the HTML half way. Components then read from the cache.
 const site = await loadSite();
+const { about, socials } = site.content;
+const name = about.fullName ?? about.name;
 ---
-<Explorer site={site} section="philosophy" title="propstgonz">
-  <SectionHeader title="philosophy" as="h1" />
-  <blockquote class="quote">“{site.content.about.philosophy}”</blockquote>
-  <ContForm />
+<Explorer site={site} section="readme" title={about.fullName ? `${name} — propstgonz` : 'propstgonz'}>
+  <div class="hello">
+    <h1>{name}</h1>
+    <p class="lead">{about.role}</p>
+    <p class="bio">{about.bio}</p>
+    <div class="acts">
+      <a class="btn-primary" href="/contact">Contact me</a>
+      {/* the panel sets the order: GitHub and LinkedIn first */}
+      {socials.slice(0, 2).map(s => (
+        <a href={s.href} target={s.external ? '_blank' : undefined} rel={s.external ? 'noopener noreferrer' : undefined}>{s.label} ↗</a>
+      ))}
+    </div>
+  </div>
+  <section class="featured">
+    <h2>Projects</h2>
+    <Rows items={projectItems(site.projects.slice(0, 3))} />
+    <a href="/projects">All {site.projects.length} projects</a>
+  </section>
+  <blockquote class="quote">“{about.philosophy}”</blockquote>
 </Explorer>

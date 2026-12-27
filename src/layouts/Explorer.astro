@@ -37,8 +37,8 @@ const folders: Record<string, Item[]> = {
 const folder = folders[section];
 
 const home: Item[] = [
-  // already on /, it only scrolls down to the text (on a phone it is below the list)
-  { id: 'philosophy', label: 'philosophy', href: Astro.url.pathname === '/' ? '#view' : '/' },
+  // already on /, no reload
+  { id: 'readme', label: 'readme', href: Astro.url.pathname === '/' ? '#main' : '/' },
   { id: 'contact', label: 'contact', href: '/contact' },
   { id: 'projects', label: 'projects/', href: '/projects', count: projects.length },
   { id: 'rigs', label: 'rigs/', href: '/rigs', count: content.rigs.length },
@@ -50,7 +50,7 @@ const home: Item[] = [
 ];
 
 const crumbs = [{ label: `~${content.about.name}`, href: '/' }];
-if (section !== 'philosophy') crumbs.push({ label: section, href: `/${section}` });
+if (section !== 'readme') crumbs.push({ label: section, href: `/${section}` });
 if (slug) crumbs.push({ label: slug, href: '' });
 
 // ← goes up one level, → goes in
@@ -63,7 +63,7 @@ else if (section === 'projects' && projects.find(p => p.slug === slug)?.hasDoc) 
 ---
 <Layout title={title} description={description} noindex={noindex}>
   <div class="app">
-    <header class="card head">
+    <header class="head">
       <div transition:persist transition:name="avatar">
         <Avatar name={content.about.name} />
       </div>
@@ -77,14 +77,14 @@ else if (section === 'projects' && projects.find(p => p.slug === slug)?.hasDoc) 
     </header>
 
     {/* A column keeps its name from page to page, so it slides instead of being redrawn */}
-    <main id="main" class:list={['cols', section === 'philosophy' && 'is-home']} data-up={up} data-enter={enter}>
+    <main id="main" class:list={['cols', section === 'readme' && 'is-home']} data-up={up} data-enter={enter}>
       {slug ? (
-        <nav class="card col parent" aria-label="Sections" data-col="c-home" transition:name="c-home" transition:animate="initial">
+        <nav class="col parent" aria-label="Sections" data-col="c-home" transition:name="c-home" transition:animate="initial">
           <SectionHeader title="home" />
           <ItemList items={home} current={section} mark="true" />
         </nav>
       ) : (
-        <aside class="card col parent me" aria-label="About me" data-col="c-me" transition:name="c-me" transition:animate="initial">
+        <aside class="col parent me" aria-label="About me" data-col="c-me" transition:name="c-me" transition:animate="initial">
           <AboutMe />
           <Socials />
           <ClickCounter />
@@ -93,18 +93,18 @@ else if (section === 'projects' && projects.find(p => p.slug === slug)?.hasDoc) 
       )}
 
       {slug ? (
-        <nav class="card col now" aria-label={section} data-col={`c-${section}`} transition:name={`c-${section}`} transition:animate="initial">
+        <nav class="col now" aria-label={section} data-col={`c-${section}`} transition:name={`c-${section}`} transition:animate="initial">
           <SectionHeader title={section} />
           <ItemList items={folder} current={slug} />
         </nav>
       ) : (
-        <nav class="card col now" aria-label="Sections" data-col="c-home" transition:name="c-home" transition:animate="initial">
+        <nav class="col now" aria-label="Sections" data-col="c-home" transition:name="c-home" transition:animate="initial">
           <SectionHeader title="home" />
           <ItemList items={home} current={section} />
         </nav>
       )}
 
-      <section id="view" class="card col view" tabindex="0" aria-label="Preview" transition:name="c-view" transition:animate="initial">
+      <section id="view" class="col view" tabindex="0" aria-label="Preview" transition:name="c-view" transition:animate="initial">
         <slot />
       </section>
     </main>

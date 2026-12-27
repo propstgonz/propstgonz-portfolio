@@ -1,14 +1,8 @@
 ---
 import SectionHeader from './SectionHeader.astro';
-
-interface Props {
-  as?: 'h1' | 'h2';
-}
-
-const { as } = Astro.props;
 ---
 <section>
-  <SectionHeader title="reach me" as={as} />
+  <SectionHeader title="reach me" as="h1" />
 
   {/* the limits of the backend (MAX_* in its contact.ts) */}
   <form id="contact-form" class="contact">

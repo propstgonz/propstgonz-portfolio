@@ -19,7 +19,7 @@ const { code, title, text, reload = false } = Astro.props;
     class="max-w-[280px] w-full h-auto rounded-lg mb-2"
     loading="eager"
   />
-  <h1 class="text-6xl font-bold text-amber leading-none">{code}</h1>
+  <h1 class="text-6xl font-bold text-text leading-none">{code}</h1>
   <p class="text-base text-text font-medium">{title}</p>
   <p class="text-sm text-text2">{text}</p>
   <a href="/" data-astro-reload={reload || undefined} class="text-sm text-cyan no-underline mt-2 py-3 hover:underline">← Go home</a>

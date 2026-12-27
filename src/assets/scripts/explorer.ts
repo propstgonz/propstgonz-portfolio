@@ -49,9 +49,8 @@ document.addEventListener('keydown', (e) => {
   if (target.closest(doc ? 'input, textarea, select, pre, .table-box' : 'input, textarea, select, summary, #view')) return;
 
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    // on a phone the list is hidden outside /: the arrows scroll the content instead,
-    // which only happens with the focus on it
-    if (!list()[0]?.checkVisibility()) return document.getElementById('view')?.focus({ preventScroll: true });
+    // on a phone the arrows scroll the page
+    if (matchMedia('(max-width: 720px)').matches) return;
     e.preventDefault();
     return choose(e.key === 'ArrowDown' ? 1 : -1);
   }
@@ -71,23 +70,25 @@ document.addEventListener('click', forget);
 const scrolls = new Map<string, number>();
 const columns = () => document.querySelectorAll<HTMLElement>('[data-col]');
 
-// the content column: each history entry remembers it, for back, forward and reload
-const scrollers = () => [...document.querySelectorAll('#main, #view')]; // on a phone, / scrolls #main
+// the content column: each history entry remembers it, for back, forward and reload.
+// On phones and in documents the page scrolls, and Astro remembers that
+const view = () => document.getElementById('view');
 let shown = location.pathname; // page on screen: the URL changes before the new one arrives
 
-function restore(tops: number[] | undefined = history.state?.tops) {
+function restore(top: number | undefined = history.state?.top) {
   // instant: the column scrolls smoothly by default
-  if (tops) scrollers().forEach((el, i) => el.scrollTo({ top: tops[i], behavior: 'instant' }));
+  if (top !== undefined) view()?.scrollTo({ top, behavior: 'instant' });
 }
 
 document.addEventListener('scrollend', (e) => {
-  if (!history.state || location.pathname !== shown || !scrollers().includes(e.target as Element)) return;
-  history.replaceState({ ...history.state, tops: scrollers().map((el) => el.scrollTop) }, '');
+  const column = view();
+  if (!history.state || location.pathname !== shown || !column || e.target !== column) return;
+  history.replaceState({ ...history.state, top: column.scrollTop }, '');
 }, true);
 
 // between anchors of one page Astro only changes the URL, without swapping
 addEventListener('popstate', (e) => {
-  if (e.state && location.pathname === shown) restore(e.state.tops ?? [0, 0]);
+  if (e.state && location.pathname === shown) restore(e.state.top ?? 0);
 });
 
 document.addEventListener('astro:before-swap', () => {

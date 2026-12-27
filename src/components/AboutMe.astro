@@ -8,10 +8,6 @@ const { about, tags } = await getContent();
   <SectionHeader title="about me" />
 
   <p class="text-xs text-text3 mb-2.5">{about.tagline}</p>
-  <p class="text-sm text-text2 leading-relaxed">
-    {about.bio}
-  </p>
-
   <div class="flex flex-wrap gap-1.5 mt-3.5">
     {tags.map(tag => (
       <span class:list={['tag', `tag-${tag.color}`]}>{tag.label}</span>

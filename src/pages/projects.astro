@@ -11,11 +11,7 @@ const site = await loadSite();
   <SectionHeader title="projects" as="h1" />
   <Rows items={projectItems(site.projects)} />
 
-  <a href="https://github.com/propstgonz" target="_blank" rel="noopener noreferrer" class="btn-cta group mt-8">
-    <div class="min-w-0">
-      <SectionHeader title="github" rule={false} class="mb-2" />
-      <p class="text-sm text-text2">More repos at github.com/propstgonz</p>
-    </div>
-    <span class="btn-cta-arrow" aria-hidden="true">↗</span>
-  </a>
+  <div class="acts">
+    <a href="https://github.com/propstgonz" target="_blank" rel="noopener noreferrer">More repos at github.com/propstgonz ↗</a>
+  </div>
 </Explorer>
