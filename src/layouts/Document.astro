@@ -25,6 +25,9 @@ interface Props {
 
 const { site, title, description, crumbs, up, name, lead, cover, contents = [], siblings, lang } = Astro.props;
 const indexed = contents.length > 1;
+const text = lang === 'es'
+  ? { contents: 'Contenido', more: 'Más entradas', prev: 'Anterior', next: 'Siguiente' }
+  : { contents: 'Contents', more: 'More projects', prev: 'Previous', next: 'Next' };
 ---
 <Layout title={title} description={description}>
   <div class="page">
@@ -35,7 +38,7 @@ const indexed = contents.length > 1;
       <Path crumbs={crumbs} />
     </header>
 
-    <main id="main" class="document" data-up={up}>
+    <main id="main" class="document" data-up={up} lang={lang}>
       <header class="intro">
         <h1><DotBreaks text={name} /></h1>
         {lead && <p class="lead">{lead}</p>}
@@ -47,23 +50,23 @@ const indexed = contents.length > 1;
       <div class="body">
         {indexed && (
           <details class="toc-small">
-            <summary>Contents</summary>
-            <nav aria-label="Contents"><ol>{contents.map(s => <li><a href={`#${s.id}`}>{s.title}</a></li>)}</ol></nav>
+            <summary>{text.contents}</summary>
+            <nav aria-label={text.contents}><ol>{contents.map(s => <li><a href={`#${s.id}`}>{s.title}</a></li>)}</ol></nav>
           </details>
         )}
-        <article id="view" class="prose" tabindex="-1" lang={lang}><slot /></article>
+        <article id="view" class="prose" tabindex="-1"><slot /></article>
         {indexed && (
           <nav class="toc" aria-labelledby="toc-title">
-            <p id="toc-title">Contents</p>
+            <p id="toc-title">{text.contents}</p>
             <ol>{contents.map(s => <li><a href={`#${s.id}`}>{s.title}</a></li>)}</ol>
           </nav>
         )}
       </div>
 
       {siblings && (
-        <nav class="siblings" aria-label="More projects">
-          {siblings.prev && <a href={siblings.prev.href}><span>Previous</span><b>{siblings.prev.label}</b></a>}
-          {siblings.next && <a class="next" href={siblings.next.href}><span>Next</span><b>{siblings.next.label}</b></a>}
+        <nav class="siblings" aria-label={text.more}>
+          {siblings.prev && <a href={siblings.prev.href}><span>{text.prev}</span><b>{siblings.prev.label}</b></a>}
+          {siblings.next && <a class="next" href={siblings.next.href}><span>{text.next}</span><b>{siblings.next.label}</b></a>}
         </nav>
       )}
     </main>

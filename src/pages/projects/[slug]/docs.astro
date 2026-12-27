@@ -1,7 +1,8 @@
 ---
+import Facts from '../../../components/Facts.astro';
 import Document from '../../../layouts/Document.astro';
 import { getProject, loadSite } from '../../../lib/backend';
-import { monthYear, projectLinks } from '../../../lib/items';
+import { projectLinks } from '../../../lib/items';
 import { renderDoc } from '../../../lib/render';
 import type { Project } from '../../../types/content';
 
@@ -36,10 +37,8 @@ const crumbs = [
   contents={sections}
   siblings={{ prev: sibling(site.projects[at - 1]), next: sibling(site.projects[at + 1]) }}
 >
-  <div class="facts" slot="facts">
-    {project.date && <time datetime={project.date}>{monthYear(project.date)}</time>}
-    <ul aria-label="Stack">{project.stack.map(s => <li>{s}</li>)}</ul>
+  <Facts project={project} slot="facts">
     {projectLinks(project).map(l => <a href={l.href} target="_blank" rel="noopener noreferrer">{l.label} ↗</a>)}
-  </div>
+  </Facts>
   <Fragment set:html={html} />
 </Document>

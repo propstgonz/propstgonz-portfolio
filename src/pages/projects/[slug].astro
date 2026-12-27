@@ -1,6 +1,7 @@
 ---
 import Explorer from '../../layouts/Explorer.astro';
 import DotBreaks from '../../components/DotBreaks.astro';
+import Facts from '../../components/Facts.astro';
 import Thumb from '../../components/Thumb.astro';
 import { loadSite } from '../../lib/backend';
 import { projectItems, projectLinks } from '../../lib/items';
@@ -13,25 +14,33 @@ const { image } = projectItems([project])[0];
 const links = projectLinks(project);
 ---
 <Explorer site={site} section="projects" slug={project.slug} title={`${project.name} — propstgonz`} description={project.tagline}>
-  <div class="top">
-    {image && <Thumb src={image} />}
-    <div class="min-w-0">
-      <h1 class="title"><DotBreaks text={project.name} /></h1>
-      <p class="lead">{project.tagline}</p>
+  {/* with a cover, the small picture would be a second one */}
+  {project.cover?.url ? (
+    <h1 class="title"><DotBreaks text={project.name} /></h1>
+    <p class="lead">{project.tagline}</p>
+  ) : (
+    <div class="top">
+      {image && <Thumb src={image} />}
+      <div class="min-w-0">
+        <h1 class="title"><DotBreaks text={project.name} /></h1>
+        <p class="lead">{project.tagline}</p>
+      </div>
     </div>
-  </div>
+  )}
+
+  <Facts project={project} />
+
+  {(project.hasDoc || links.length > 0) && (
+    <div class="acts">
+      {project.hasDoc && <a class="btn-primary" href={`/projects/${project.slug}/docs`}>Read the documentation</a>}
+      {links.map(l => <a href={l.href} target="_blank" rel="noopener noreferrer">{l.label} ↗</a>)}
+    </div>
+  )}
+
+  {project.cover?.url && <img class="cover" src={project.cover.url} alt={project.cover.alt} width="1600" height="686" />}
 
   <div class="prose">
     <p>{project.description}</p>
     {project.highlights.length > 0 && <ul>{project.highlights.map(h => <li>{h}</li>)}</ul>}
-  </div>
-
-  <ul class="flex flex-wrap gap-1.5 mt-6" aria-label="Stack">
-    {project.stack.map(s => <li class="tag">{s}</li>)}
-  </ul>
-
-  <div class="acts">
-    {project.hasDoc && <a class="btn-primary" href={`/projects/${project.slug}/docs`}>Read the documentation</a>}
-    {links.map(l => <a href={l.href} target="_blank" rel="noopener noreferrer">{l.label} ↗</a>)}
   </div>
 </Explorer>

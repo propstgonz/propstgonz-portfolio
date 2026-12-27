@@ -30,20 +30,15 @@ const SAFE_HTML: sanitizeHtml.IOptions = {
     // the FAQ writes the visitor's IP in here
     span: [{ name: 'id', values: ['client-ip'] }],
   },
+  // the language of a code block, and nothing else
+  allowedClasses: { code: ['language-*'] },
   allowedSchemes: ['http', 'https', 'mailto'],
   allowProtocolRelative: false,
-  transformTags: {
-    // one level down: the page title is the only h1
-    h1: 'h2',
-    h2: 'h3',
-    h3: 'h4',
-    h4: 'h5',
-    h5: 'h6',
-    a: SAFE_LINK,
-    img: SAFE_IMG,
-  },
+  // the page title is the only h1
+  transformTags: { h1: 'h2', a: SAFE_LINK, img: SAFE_IMG },
+  // pictures from the web, or from this site: /img/x.webp
   exclusiveFilter: (frame) =>
-    frame.tag === 'img' && !/^https?:\/\//i.test(frame.attribs.src ?? ''),
+    frame.tag === 'img' && !/^(https?:\/\/|\/\w)/i.test(frame.attribs.src ?? ''),
 };
 
 // Posts use a lone <br> line as a paragraph break, and write <img>, <a> and <h2> blocks
@@ -71,19 +66,6 @@ function endHtmlBlocks(markdown: string): string {
     .join('\n');
 }
 
-/** Markdown of a whole post → safe HTML. */
-export function renderMarkdown(markdown: string): string {
-  return sanitizeHtml(marked.parse(endHtmlBlocks(markdown), { async: false }), SAFE_HTML);
-}
-
-// Project documentation keeps its heading levels: only # moves down, the title is the h1
-const DOC_HTML: sanitizeHtml.IOptions = {
-  ...SAFE_HTML,
-  // the language of a code block, and nothing else
-  allowedClasses: { code: ['language-*'] },
-  transformTags: { h1: 'h2', a: SAFE_LINK, img: SAFE_IMG },
-};
-
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
 
 /** The text of a piece of HTML that sanitize-html wrote. */
@@ -107,14 +89,14 @@ function codeBlock(html: string, lang = ''): string {
   return `<div class="code"><p>${label}<button type="button" data-copy>Copy</button></p>${highlight(plain(html), lang)}</div>`;
 }
 
-/** Markdown of a project's documentation → safe HTML, plus the list of its ## titles. */
+/** Markdown of a project's documentation or a post → safe HTML, plus the list of its ## titles. */
 export function renderDoc(markdown: string) {
   const sections: { id: string; title: string }[] = [];
   const used = new Set<string>();
 
   // The regexes are safe because sanitize-html has already written the HTML: always the
   // same way, only with the attributes allowed above, and with every < of a text escaped
-  const html = sanitizeHtml(marked.parse(endHtmlBlocks(markdown), { async: false }), DOC_HTML)
+  const html = sanitizeHtml(marked.parse(endHtmlBlocks(markdown), { async: false }), SAFE_HTML)
     .replace(/<h2>([\s\S]*?)<\/h2>/g, (_, inner: string) => {
       const title = plain(inner).trim();
       // the prefix keeps them apart from the ids of the page itself

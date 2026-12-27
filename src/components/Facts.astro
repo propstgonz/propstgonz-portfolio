@@ -1,0 +1,16 @@
+---
+// Date and stack of a project; links go in the slot
+import { monthYear } from '../lib/items';
+import type { Project } from '../types/content';
+
+interface Props {
+  project: Project;
+}
+
+const { project } = Astro.props;
+---
+<div class="facts">
+  {project.date && <time datetime={project.date}>{monthYear(project.date)}</time>}
+  <ul aria-label="Stack">{project.stack.map(s => <li>{s}</li>)}</ul>
+  <slot />
+</div>

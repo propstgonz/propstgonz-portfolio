@@ -37,6 +37,10 @@ export const projectLinks = (p: Project) =>
     { href: p.live, label: 'Live site' },
   ].filter((l): l is { href: string; label: string } => !!l.href);
 
+/** '2026-02-03' → '3 de febrero de 2026' */
+export const longDate = (date: string) =>
+  new Date(date).toLocaleDateString('es-ES', { dateStyle: 'long', timeZone: 'UTC' });
+
 /** '2026-08-01' → 'August 2026' */
 export const monthYear = (date: string) =>
   new Date(date).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });

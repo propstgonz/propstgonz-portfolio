@@ -298,13 +298,14 @@
   .rows a:hover i { color: var(--color-amber); }
 
   /* Project and post */
-  .top { display: flex; align-items: center; gap: 20px; margin-bottom: 22px; }
+  .top { display: flex; align-items: center; gap: 20px; }
   .top .th { width: 96px; height: 96px; }
-  .title { font-weight: 700; font-size: clamp(22px, 1.9vw, 30px); line-height: 1.2; letter-spacing: -0.035em; color: var(--color-amber); overflow-wrap: anywhere; }
-  .lead { font-size: 15.5px; line-height: 1.6; margin-top: 5px; max-width: 64ch; text-wrap: pretty; }
-  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: 26px; }
+  .title { font: 700 clamp(26px, 2.4vw, 36px)/1.15 var(--font-mono); letter-spacing: -0.04em; word-spacing: -0.2em; color: var(--color-text); overflow-wrap: anywhere; }
+  .lead { font: 18px/1.5 var(--font-sans); color: var(--color-text2); margin-top: 8px; max-width: 60ch; text-wrap: pretty; }
+  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: 22px; }
   .acts a:not(.btn-primary) { color: var(--color-cyan); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgb(125 190 242 / 0.4); }
   .acts a:not(.btn-primary):hover { text-decoration-color: var(--color-cyan); }
+  .facts ~ :is(.cover, .prose) { margin-top: 28px; }
   /* Documentation, posts and the panel's preview */
   .prose { font: 17px/1.7 var(--font-sans); color: #c9d1dd; max-width: 680px; overflow-wrap: anywhere; }
   .prose h2 { font: 600 28px/1.2 var(--font-mono); letter-spacing: -0.03em; word-spacing: -0.2em; color: var(--color-text); margin: 56px 0 12px; scroll-margin-top: 84px; }
@@ -322,11 +323,14 @@
   .prose code { font: 0.87em var(--font-mono); color: var(--color-text); background: var(--color-s2); padding: 2px 6px; border-radius: 4px; }
   .prose blockquote { border-left: 2px solid var(--color-b3); padding-left: 18px; color: var(--color-text2); }
   .prose hr { border-color: var(--color-b1); margin: 40px 0; }
-  .prose img { max-width: 100%; height: auto; margin-top: 28px; border-radius: 8px; }
+  .prose img { max-width: 100%; max-height: 420px; width: auto; height: auto; margin-top: 28px; border-radius: 8px; }
+  /* a post's first ## is a long opening sentence, not a title */
+  [lang='es'] .prose > h2:first-of-type { font: 600 21px/1.45 var(--font-sans); letter-spacing: 0; word-spacing: 0; color: var(--color-text); margin: 0 0 20px; }
+  [lang='es'] .prose > img + h2:first-of-type { margin-top: 32px; }
   /* a line in italics right under a picture or a table is its caption */
   .prose :is(p:has(> img:only-child) + p, .table-box + p) > em:only-child { font-style: normal; font-size: 14.5px; color: var(--color-text2); }
 
-  /* Code blocks. A bare <pre> is what posts have. The --code-* names are Shiki's (lib/highlight.ts) */
+  /* Code blocks. The --code-* names are Shiki's (lib/highlight.ts) */
   .prose {
     --code-foreground: var(--color-text);
     --code-background: transparent;
@@ -340,19 +344,16 @@
     --code-token-punctuation: var(--color-text2);
     --code-token-link: var(--color-cyan);
   }
-  .prose pre { margin-top: 20px; padding: 14px 16px 16px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--color-b2) transparent; background: #0a1019; border: 1px solid var(--color-b1); border-radius: 8px; font: 14px/1.7 var(--font-mono); }
+  .prose pre { padding: 14px 16px 16px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--color-b2) transparent; font: 14px/1.7 var(--font-mono); }
   .prose pre code { font: inherit; background: none; padding: 0; }
   .prose .code { margin: 20px 0; border: 1px solid var(--color-b1); border-radius: 8px; background: #0a1019; overflow: hidden; }
   .prose .code p { display: flex; align-items: center; justify-content: space-between; height: 38px; margin: 0; padding: 0 6px 0 16px; font: 13px var(--font-mono); color: var(--color-text3); border-bottom: 1px solid var(--color-b1); }
   .code button { margin-left: auto; font: 13px var(--font-sans); color: var(--color-text2); padding: 4px 10px; border-radius: 4px; cursor: pointer; }
   .code button:hover { background: var(--color-b1); color: var(--color-text); }
-  .prose .code pre { margin: 0; border: 0; border-radius: 0; }
 
   /* Tables */
   .prose .table-box { overflow-x: auto; margin-top: 20px; }
   .prose table { width: 100%; border-collapse: collapse; font-size: 15.5px; font-variant-numeric: tabular-nums; overflow-wrap: normal; }
-  /* posts have no box around theirs */
-  .prose > table { display: block; overflow-x: auto; margin-top: 20px; }
   .prose th { text-align: left; font: 600 14px var(--font-sans); color: var(--color-text2); border-bottom: 1px solid var(--color-b3); }
   .prose td { border-bottom: 1px solid var(--color-b1); }
   .prose :is(th, td) { padding: 11px 20px 11px 0; vertical-align: top; }
@@ -407,7 +408,7 @@
 
   .siblings { display: flex; justify-content: space-between; gap: 24px; border-top: 1px solid var(--color-b1); margin-top: 24px; padding-block: 28px 56px; }
   .siblings span { display: block; font: 13px var(--font-sans); color: var(--color-text3); }
-  .siblings b { font: 600 17px var(--font-mono); overflow-wrap: anywhere; }
+  .siblings b { display: block; max-width: 28ch; font: 600 17px var(--font-mono); overflow-wrap: anywhere; text-wrap: pretty; }
   .siblings a:hover b { color: var(--color-amber); }
   .siblings .next { margin-left: auto; text-align: right; }
 
@@ -527,7 +528,7 @@
 
     .top { align-items: flex-start; gap: 14px; }
     .top .th, .rows .th { width: 68px; height: 68px; }
-    .top .lead { font-size: 14px; }
+    .lead { font-size: 17px; }
     .rows i { display: none; }
     .acts a:not(.btn-primary) { display: inline-flex; align-items: center; min-height: 44px; }
     .rig { grid-template-columns: 1fr; gap: 16px; }

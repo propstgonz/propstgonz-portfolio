@@ -22,7 +22,7 @@ interface Props {
   noindex?: boolean;
   /** Entry of the home list this page belongs to */
   section: string;
-  /** Project, rig or post that is open */
+  /** Project or rig that is open */
   slug?: string;
 }
 
@@ -95,7 +95,7 @@ else if (section === 'projects' && projects.find(p => p.slug === slug)?.hasDoc) 
       {slug ? (
         <nav class="card col now" aria-label={section} data-col={`c-${section}`} transition:name={`c-${section}`} transition:animate="initial">
           <SectionHeader title={section} />
-          <ItemList items={folder} current={slug} lang={section === 'blog' ? 'es' : undefined} />
+          <ItemList items={folder} current={slug} />
         </nav>
       ) : (
         <nav class="card col now" aria-label="Sections" data-col="c-home" transition:name="c-home" transition:animate="initial">

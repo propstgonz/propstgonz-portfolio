@@ -5,15 +5,14 @@ import Thumb from './Thumb.astro';
 
 interface Props {
   items: Item[];
-  lang?: string;
 }
 
-const { items, lang } = Astro.props;
+const { items } = Astro.props;
 ---
 <ul class="rows">
   {items.map(item => (
     <li>
-      <a href={item.href} lang={lang}>
+      <a href={item.href}>
         {item.image && <Thumb src={item.image} />}
         <div class="min-w-0">
           <b><DotBreaks text={item.label} /></b>

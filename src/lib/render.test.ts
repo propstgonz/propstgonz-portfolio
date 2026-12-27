@@ -1,42 +1,46 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { renderDoc, renderInline, renderMarkdown } from './render.ts';
+import { renderDoc, renderInline } from './render.ts';
+
+const render = (markdown: string) => renderDoc(markdown).html;
 
 test('a lone <br> splits paragraphs and the markdown below still works', () => {
-  const html = renderMarkdown('one\n<br>\n<br>\n**two**');
+  const html = render('one\n<br>\n<br>\n**two**');
   assert.match(html, /<p>one<\/p>\s*<p><strong>two<\/strong><\/p>/);
 });
 
 test('text right below an HTML block is still markdown', () => {
-  const html = renderMarkdown('<a href="https://x.test">\n  <img src="https://x.test/a.png">\n</a>\n**yes**');
+  const html = render('<a href="https://x.test">\n  <img src="https://x.test/a.png">\n</a>\n**yes**');
   assert.match(html, /<\/a>\s*<p><strong>yes<\/strong><\/p>/);
 });
 
-test('headings go one level down, also the HTML ones', () => {
-  const html = renderMarkdown('# a\n\n<h2> b</h2>\n<br>\n## c');
-  assert.match(html, /<h2>a<\/h2>/);
-  assert.match(html, /<h3> b<\/h3>/);
+test('the only h1 is the title of the page, also with HTML headings', () => {
+  const html = render('# a\n\n<h2> b</h2>\n<br>\n### c');
+  assert.match(html, /<h2 id="doc-a">a<\/h2>/);
+  assert.match(html, /<h2 id="doc-b"> b<\/h2>/);
   assert.match(html, /<h3>c<\/h3>/);
 });
 
 test('tables', () => {
-  const html = renderMarkdown('| a | b |\n|---|---|\n| 1 | 2 |');
+  const html = render('| a | b |\n|---|---|\n| 1 | 2 |');
   assert.match(html, /<table>[\s\S]*<th>a<\/th>[\s\S]*<td>2<\/td>[\s\S]*<\/table>/);
 });
 
-test('images: only http(s), lazy', () => {
-  const html = renderMarkdown('![ok](https://x.test/a.png)\n\n![no](data:image/png;base64,AAAA)\n\n![no](a.png)');
+test('images: only http(s) or from this site, lazy', () => {
+  const html = render('![ok](https://x.test/a.png)\n\n![no](data:image/png;base64,AAAA)\n\n![no](a.png)');
   assert.match(html, /<img src="https:\/\/x\.test\/a\.png" alt="ok" loading="lazy" \/>/);
   assert.equal(html.match(/<img/g)?.length, 1);
-  assert.match(renderMarkdown('<img src="https://x.test/a.png">'), /alt=""/);
+  assert.match(render('<img src="https://x.test/a.png">'), /alt=""/);
+  assert.match(render('![own](/img/a.webp)'), /<img src="\/img\/a\.webp"/);
+  assert.doesNotMatch(render('![no](//x.test/a.png)\n\n<img src="/\\x.test/a.png">'), /<img/);
 });
 
 test('external links get rel', () => {
-  assert.match(renderMarkdown('[x](https://x.test)'), /rel="noopener noreferrer"/);
+  assert.match(render('[x](https://x.test)'), /rel="noopener noreferrer"/);
 });
 
 test('nothing executable survives', () => {
-  const html = renderMarkdown(
+  const html = render(
     [
       '<script>alert(1)</script>',
       '<style>body{}</style>',
@@ -50,8 +54,9 @@ test('nothing executable survives', () => {
 });
 
 test('<br> inside a code block stays', () => {
-  const html = renderMarkdown('```\n<br>\n<img src=x>\n```');
-  assert.equal(html.trim(), '<pre><code>&lt;br&gt;\n&lt;img src=x&gt;\n</code></pre>');
+  const html = render('```\n<br>\n<img src=x>\n```');
+  assert.match(html, /&#x3C;br>|&lt;br&gt;/);
+  assert.doesNotMatch(html, /<br|<img/);
 });
 
 test('the FAQ span and links survive inline', () => {
