@@ -8,20 +8,23 @@ a detailed look at its API routes and at how it gets the content from
 ## Pages
 
 The site is laid out as a file explorer: three columns and the path on top,
-with arrow keys to move around.
+with arrow keys to move around. Posts and project documentation open as a full
+page, under the same path. On phones there are no columns and the page scrolls
+as any other.
 
 | Route | What it is |
 |---|---|
-| `/` | Philosophy and contact form, next to about me and the list of sections |
+| `/` | Who I am and the latest projects, next to about me and the list of sections |
 | `/contact` | The contact form, with attachments up to 3 GB |
 | `/projects`, `/projects/[slug]` | Things I built: list and one card per project |
-| `/projects/[slug]/docs` | Documentation of a project, with its index |
+| `/projects/[slug]/docs` | Documentation of a project as a full page, with its index |
 | `/rigs`, `/rigs/[id]` | My machines |
 | `/blog`, `/posts/[slug]` | Post list and individual post |
 | `/stack` | Tools I use |
 | `/faq` | Frequently asked questions |
 | `/links` | Sites I like, grouped by category |
 | `/changelog` | What changed on the site |
+| `/sitemap.xml` | Every public page, for search engines |
 | `/panel` | Private panel, in Spanish, only from the LAN: edit the site and read the contact messages |
 
 ## Tech stack
@@ -30,6 +33,7 @@ with arrow keys to move around.
 - **Tailwind CSS 4** via `@tailwindcss/vite` — theme tokens and reusable
   component classes live in `src/styles/global.css` (`@theme` / `@layer components`)
 - **marked** + **sanitize-html** for posts, project documentation and FAQ answers
+- **shiki**, on the server, for the colours of the code blocks
 - **sharp** for the thumbnails of posts and projects
 - **pnpm** as the package manager
 - No UI framework. Interactivity is plain, component-scoped `<script>`
@@ -42,7 +46,7 @@ with arrow keys to move around.
 src/
   types/        content.ts — the shape of what the backend sends
   components/   one responsibility per component (see below)
-  layouts/      Layout.astro — <head>, ClientRouter; Explorer.astro — the columns
+  layouts/      Layout.astro — <head>, ClientRouter; Explorer.astro — the columns; Document.astro — a full page of text
   pages/        routes + API routes (src/pages/api/)
   lib/          backend client, markdown renderer, thumbnails, LAN check, what counts as a visit
   assets/       client scripts (keyboard, attachment upload, typewriter; the panel in scripts/panel/)
@@ -82,7 +86,7 @@ open `/panel`; empty, nobody can. Full reference in `docs/ARCHITECTURE.md`.
 corepack enable
 pnpm install
 pnpm dev
-pnpm test   # markdown renderer, thumbnails, attachment upload, LAN check, visits
+pnpm test   # markdown renderer, thumbnails, attachment upload, LAN check, visits, sitemap
 ```
 
 The whole site with its backend, database and images, in Docker:

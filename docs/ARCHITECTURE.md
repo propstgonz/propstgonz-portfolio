@@ -28,15 +28,17 @@ so it keeps working correctly across client-side navigations (see
 The site looks like a file explorer: the path on top, three columns below, a
 footer. `src/layouts/Explorer.astro` draws all of it; each page in
 `src/pages/` only fills the right column and says which section (and which
-project, rig or post) it is.
+project or rig) it is. Long texts, posts and project documentation, are a full
+page instead: `src/layouts/Document.astro` draws the path, the title, the cover,
+the index and the links to the previous and the next one.
 
 | URL | left | middle | right |
 |---|---|---|---|
-| `/` | about me | home list | philosophy and the contact form |
+| `/` | about me | home list | who I am and the first three projects |
 | `/contact`, `/stack`, `/faq`, `/links`, `/changelog` | about me | home list | the section |
 | `/projects`, `/blog`, `/rigs` | about me | home list | the whole folder |
-| `/projects/[slug]`, `/rigs/[id]`, `/posts/[slug]` | home list | the folder | the item |
-| `/projects/[slug]/docs` | projects | the `##` titles | the documentation |
+| `/projects/[slug]`, `/rigs/[id]` | home list | the folder | the item |
+| `/projects/[slug]/docs`, `/posts/[slug]` | no columns: a full page | | |
 
 An unknown project or rig is a 404; an unknown post, or a slug that is not
 letters, numbers, `-` and `_`, redirects to `/blog`;
@@ -45,17 +47,18 @@ letters, numbers, `-` and `_`, redirects to `/blog`;
 They are ordinary links and work without JavaScript. On top of that,
 `src/assets/scripts/explorer.ts` adds the keyboard (`↑` `↓` choose in the
 middle column, `→` goes in, `←` and `Esc` go up, none of them while the focus
-is in a field, a `summary` or the right column; on a phone, where the list is
-hidden outside `/`, `↑` `↓` scroll the content), keeps the scroll of each
-column between pages and marks the section being read in the documentation.
-Where `→` and `←` lead is decided on the server (`data-enter`, `data-up`).
+is in a field, a `summary` or the right column; on a phone `↑` `↓` scroll the
+page) and keeps the scroll of each column between pages. In a document only `←`
+and `Esc` do something: they go back to the card. Where `→` and `←` lead is
+decided on the server (`data-enter`, `data-up`). The index of a document marks
+the section being read; that script is in `Document.astro`.
 
 Between 721 and 1040 px there are two columns: about me goes under the home
 list, and on the pages that have no about me the left column is hidden. Up to
-720 px there is one column: `/` shows the home list, then philosophy and
-contact, then about me; every other page shows only its content and a "go up"
-button. There the consent banner, while it is open, takes its own room below
-the site instead of covering it.
+720 px there is one column and the page itself scrolls: `/` shows who I am, the
+home list, the projects and then about me; every other page shows only its
+content and a "go up" button, with the path fixed on top. The consent banner is
+`sticky` at the bottom, so it never covers the end of the page.
 
 ## Thumbnails (`GET /thumb/[slug]`)
 
@@ -245,11 +248,30 @@ too late for a 500 and just cuts the page.
 filters the result with `sanitize-html`: only a fixed list of tags and
 attributes survives (no scripts, styles, iframes, `on*`, `javascript:` or
 `data:`). It also keeps what the existing posts rely on: a lone `<br>` line
-separates paragraphs, headings go one level down, images must be `http(s)` and
-load lazily, external links get `rel="noopener noreferrer"`. Project
-documentation (`renderDoc`) keeps its heading levels (only `#` moves down) and
-gives each `##` an id starting with `doc-` for the index. `pnpm test`
+separates paragraphs, `#` becomes `##` because the title of the page is the only
+`h1`, images must be `http(s)` or a file of this site (`/img/...`) and load lazily, external links get `rel="noopener noreferrer"`. Each `##` gets an
+id starting with `doc-` for the index. `pnpm test`
 checks it.
+
+What `renderDoc` adds, for posts and documentation:
+
+| Written in the panel | Shown as |
+|---|---|
+| A code block with its language | Colours (`src/lib/highlight.ts`), the name of the language and a copy button |
+| A `flow` code block, one path per line: `a -> b -> c` | Boxes and arrows, vertical on a phone |
+| `> [!NOTE]`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION` | A notice, as on GitHub |
+| A line in italics right below a picture or a table | Its caption |
+| A table with three or more columns | A table; on a phone each row is stacked |
+
+### Search engines and link previews
+
+`Layout.astro` writes the canonical address (no trailing slash), the `og:` tags
+and, for the pages that pass a `schema`, a JSON-LD block: `ProfilePage` on `/`,
+`BlogPosting` on posts and `BreadcrumbList` on projects. Its texts come from the
+database, so every `<` is escaped. A project with a cover uses it as its preview
+picture (JPEG, because LinkedIn may not take WebP); everything else uses
+`public/metaimage.jpg`. `/sitemap.xml` lists `sitemapPaths()`
+(`src/lib/items.ts`): a new section has to be added there.
 
 ## View Transitions and per-component re-initialization
 
@@ -279,21 +301,19 @@ so entering a folder slides the middle column to the left.
 All visual decisions live in `src/styles/global.css`; components should use
 its tokens and classes rather than arbitrary values.
 
-- **Tokens (`@theme`).** A fixed type scale, the colour palette,
-  `--container-page` (the width of the consent banner) and three shadow
-  tokens instead of repeated `rgba()` literals. `text3` was lightened to
-  `#8b94a3` so it passes WCAG AA at small sizes.
-- **Fonts.** No webfonts. Monospace is the identity and is used for all UI
-  chrome and short texts; system sans is reserved for long prose (`.prose`:
-  posts, project cards, documentation), where mono gets tiring.
+- **Tokens (`@theme`).** A fixed type scale and the colour palette: ink blue,
+  amber for what is selected and blue for links. Green and red only say how the
+  form went. Every text colour passes WCAG AA on the background.
+- **Fonts.** Red Hat Mono for the path, titles, navigation and code; Red Hat
+  Text for reading. They are served from this site (`src/assets/fonts/`, with
+  their licence), cut down to Latin.
 - **Component classes.** `.card`, `.btn-primary` / `.btn-secondary`,
-  `.btn-cta` + `.btn-cta-arrow`, `.btn-icon`, `.tag-*`, `.field`, and the
-  pieces of the explorer (`.app`, `.cols`, `.col`, `.items`, `.rows`, `.th`,
-  ...) with the tablet and phone rules at the end of the file. Interactive
+  `.btn-icon`, `.tag-*`, `.field`, the pieces of the explorer (`.app`, `.cols`,
+  `.col`, `.items`, `.rows`, `.th`, ...) and of the documents (`.page`,
+  `.document`, `.toc`, `.prose`, ...), with the tablet and phone rules at the end of the file. Interactive
   states are colour/border changes only; no hover "lifts".
-- **Section headers.** `SectionHeader.astro` renders the bar + title + rule
-  pattern. It is an `h2` by default and `as="h1"` for the title of the right
-  column, so every page has exactly one `h1`.
+- **Section headers.** `SectionHeader.astro` is an `h2` by default and `as="h1"`
+  for the title of the right column, so every page has exactly one `h1`.
 - **Accessibility baseline.** One global `:focus-visible` outline, a skip
   link to `#view`, the content (the right column; the error pages' `<main>`), and a
   `prefers-reduced-motion` block that disables animations and view
