@@ -21,7 +21,7 @@ const schema = {
   },
 };
 ---
-<Explorer site={site} section="readme" title={about.fullName ? `${name} — propstgonz` : 'propstgonz'} description={about.role} schema={schema}>
+<Explorer site={site} section="about" title={about.fullName ? `${name} — propstgonz` : 'propstgonz'} description={about.role} schema={schema}>
   {/* on a phone #view has no box of its own here, so "skip to content" comes to this one */}
   <div class="hello" id="hello" tabindex="-1">
     <h1>{name}</h1>
@@ -35,10 +35,10 @@ const schema = {
       ))}
     </div>
   </div>
+  <blockquote class="quote">“{about.philosophy}”</blockquote>
   <section class="featured">
     <h2>Projects</h2>
     <Rows items={projectItems(site.projects.slice(0, 3))} />
     <a href="/projects">All {site.projects.length} projects</a>
   </section>
-  <blockquote class="quote">“{about.philosophy}”</blockquote>
 </Explorer>

@@ -40,6 +40,7 @@
   --color-b3: #52637f;
   --color-s2: #151f2e;
   --color-bg: #0d141f;
+  --color-veil: rgb(125 190 242 / 0.09);
   --color-text: #e6e9ef;
   --color-text2: #a3afc2;
   --color-text3: #8d9ab0;
@@ -102,6 +103,21 @@
     @apply bg-bg text-text font-sans m-0 p-0 min-h-dvh;
   }
 
+  /* The background: a weather chart, with a low off the coast of Galicia. In documents it is
+     mirrored, so the low is away from the text, and fainter, as on phones: there it is all text */
+  body:has(.app, .page)::before {
+    content: '';
+    position: fixed;
+    inset: 0 0 auto;
+    height: 100lvh;
+    z-index: -1;
+    background: url('../assets/isobars.svg') center / cover;
+  }
+  body:has(.page)::before { transform: scaleX(-1); opacity: 0.6; }
+  @media (max-width: 720px) {
+    body:has(.app, .page)::before { opacity: 0.5; }
+  }
+
   ::selection {
     @apply bg-amber text-bg;
   }
@@ -141,7 +157,7 @@
   }
 
   .tag {
-    @apply inline-flex items-center font-mono text-sm px-2 py-0.5 rounded-sm bg-s2 text-text2;
+    @apply inline-flex items-center font-mono text-sm px-2 py-0.5 rounded-sm bg-veil text-text2;
   }
   /* a card has the tag's own background */
   .card .tag { @apply bg-b1; }
@@ -236,7 +252,7 @@
     transition: background-color 0.15s;
   }
   .head > .clicks { align-self: stretch; margin: 0; border-left: 1px solid var(--color-b1); border-top-right-radius: 7px; }
-  .clicks:hover { background: var(--color-s2); }
+  .clicks:hover { background: var(--color-veil); }
   .clicks:focus-visible { outline-offset: -2px; }
   .clicks .label { display: block; font-size: 12px; color: var(--color-text3); }
   .clicks b { display: inline-block; font-size: 28px; line-height: 1.1; color: var(--color-amber); letter-spacing: -0.03em; }
@@ -245,9 +261,9 @@
   .me .clicks { display: none; }
 
   /* Columns */
-  .cols { display: grid; grid-template-columns: minmax(242px, 17vw) minmax(280px, 21vw) minmax(0, 1fr); min-height: 0; }
-  /* opaque: columns slide over each other between pages */
-  .col { min-width: 0; min-height: 0; overflow: auto; padding: 18px; background: var(--color-bg); scrollbar-width: thin; scrollbar-color: var(--color-b2) transparent; }
+  .cols { display: grid; grid-template-columns: clamp(242px, 17vw, 265px) clamp(280px, 21vw, 328px) minmax(0, 1fr); min-height: 0; }
+  /* opaque, with their piece of the chart: columns slide over each other between pages */
+  .col { min-width: 0; min-height: 0; overflow: auto; padding: 18px; background: url('../assets/isobars.svg') center / cover fixed; scrollbar-width: thin; scrollbar-color: var(--color-b2) transparent; }
   .col:focus-visible { outline-offset: -2px; }
   /* so the focus ring follows the frame's corners */
   .cols > :first-child { border-bottom-left-radius: 7px; }
@@ -275,14 +291,14 @@
   .items a:focus-visible { outline-offset: -2px; }
   .items b { font-weight: 400; overflow-wrap: anywhere; line-height: 1.4; }
   .items .count { color: var(--color-text3); font-size: 12px; }
-  .items a:hover { background: var(--color-s2); color: var(--color-text); }
-  .parent .items a[aria-current] { color: var(--color-text); background: var(--color-s2); }
-  .now .items a[aria-current] { color: var(--color-amber); background: var(--color-s2); }
+  .items a:hover { background: var(--color-veil); color: var(--color-text); }
+  .parent .items a[aria-current] { color: var(--color-text); background: var(--color-veil); }
+  .now .items a[aria-current] { color: var(--color-amber); background: var(--color-veil); }
   .now .items a[aria-current] b { font-weight: 600; }
   .items a.has { grid-template-columns: 40px 1fr; }
 
-  /* Thumbnails: the whole picture on grey */
-  .th { display: grid; place-items: center; flex: none; overflow: hidden; border-radius: 4px; background: var(--color-s2); }
+  /* Thumbnails: the whole picture, whatever its shape */
+  .th { display: grid; place-items: center; flex: none; overflow: hidden; border-radius: 4px; background: var(--color-veil); }
   .th img { width: 100%; height: 100%; object-fit: contain; }
   .th.logo img { width: 58%; height: 58%; }
   .items .th { width: 40px; height: 40px; }
@@ -389,7 +405,7 @@
   .intro .lead { font: 20px/1.5 var(--font-sans); color: var(--color-text2); margin-top: 16px; max-width: 60ch; }
   .facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-top: 20px; font: 14.5px var(--font-sans); color: var(--color-text2); }
   .facts ul { display: flex; flex-wrap: wrap; gap: 6px; }
-  .facts li { font: 13px var(--font-mono); padding: 2px 8px; border-radius: 4px; background: var(--color-s2); color: var(--color-text2); }
+  .facts li { font: 13px var(--font-mono); padding: 2px 8px; border-radius: 4px; background: var(--color-veil); color: var(--color-text2); }
   .facts a { display: inline-flex; align-items: center; min-height: 24px; color: var(--color-cyan); text-decoration: underline; text-underline-offset: 3px; }
 
   .cover { width: 100%; aspect-ratio: 21 / 9; object-fit: cover; object-position: top; border-radius: 8px; }
@@ -422,7 +438,7 @@
   .featured { margin-top: 48px; }
   .featured h2 { font: 600 22px var(--font-mono); letter-spacing: -0.03em; color: var(--color-text); margin-bottom: 14px; }
   .featured > a { display: inline-block; margin-top: 18px; }
-  .quote { margin-top: 48px; font: italic 16px/1.7 var(--font-sans); color: var(--color-text2); max-width: 60ch; }
+  .quote { margin-top: 36px; padding-left: 22px; border-left: 2px solid var(--color-amber); font: italic 19px/1.6 var(--font-sans); color: var(--color-text); max-width: 58ch; text-wrap: pretty; }
 
   /* Sections */
   .contact { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 660px; }
@@ -499,7 +515,7 @@
   ::view-transition-group(*) { animation-duration: 0.3s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
   ::view-transition-old(*), ::view-transition-new(*) { height: 100%; width: 100%; object-fit: none; object-position: left top; overflow: clip; animation-duration: 0.2s; }
 
-  /* Tablet: two columns. About me goes under the home list */
+  /* Tablet: two columns. Whoami goes under the home list */
   @media (max-width: 1040px) and (min-width: 721px) {
     .cols { grid-template-columns: 260px minmax(0, 1fr); }
     .col.parent:not(.me) { display: none; }
@@ -525,29 +541,29 @@
     .head .path li { flex: none; }
     .head .path li:nth-child(3) { flex: 0 1 auto; min-width: 0; }
     .head .path :is(a, span) { overflow: hidden; text-overflow: ellipsis; }
-    .head:has(+ .is-home) { position: static; height: auto; padding-top: 20px; border: 0; }
+    .head:has(+ .is-home) { position: static; height: auto; padding-top: 20px; border: 0; background: none; }
     .head:has(+ .is-home) .avatar { width: 52px; height: 52px; }
     .head:has(+ .is-home) .path { font-size: 21px; line-height: 1.15; }
     .head:has(+ .is-home) .tw { display: block; white-space: normal; min-height: 3.2em; font-size: 12.5px; }
 
     .cols { display: block; overflow: visible; }
     /* the page fades as a whole: with the browser's scroll, columns would fly in from outside the screen */
-    .col { overflow: visible; padding: 0; view-transition-name: none !important; }
+    .col { overflow: visible; padding: 0; background: none; view-transition-name: none !important; }
     .col.parent, .col.now { display: none; }
     .col.view { padding: 28px 0 48px; }
     .cols.is-home { display: flex; flex-direction: column; padding-block: 24px 40px; }
     .is-home .col { display: block; }
     /* the home text goes around the list of sections */
     .is-home .view { display: contents; }
+    .quote { font-size: 17px; padding-left: 18px; }
     .is-home .now { order: 1; margin-top: 40px; }
     .is-home .featured { order: 2; margin-top: 40px; }
-    .is-home .quote { order: 3; margin-top: 40px; }
     .is-home .me { order: 4; margin-top: 40px; }
 
     .me .clicks { display: block; width: 100%; margin-top: 20px; border-top: 1px solid var(--color-b1); }
     .items { margin-inline: -20px; }
     .items a { min-height: 46px; padding-inline: 20px; }
-    /* in two columns, as ls prints it. "readme" is what is already on screen */
+    /* in two columns, as ls prints it. "about me" is what is already on screen */
     .is-home .items { display: grid; grid-template-columns: 1fr 1fr; }
     .is-home .items li:first-child { display: none; }
     .rows p { -webkit-line-clamp: 3; }
@@ -566,7 +582,7 @@
     .contact { grid-template-columns: 1fr; }
     .contact [type='submit'] { justify-self: stretch; }
     .log li { grid-template-columns: 1fr; gap: 0; }
-    .stack { grid-template-columns: 1fr 1fr; }
+    .stack { grid-template-columns: 1fr 1fr; column-gap: 20px; }
 
     /* "~propstgonz" is cut down to "~", which already means home; the padding keeps it easy to tap */
     :is(.bar, .head:not(:has(+ .is-home))) .path li:first-child a { box-sizing: content-box; width: 1ch; padding-left: 16px; margin-left: -16px; text-overflow: clip; }

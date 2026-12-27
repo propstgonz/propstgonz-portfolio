@@ -34,9 +34,9 @@ the index and the links to the previous and the next one.
 
 | URL | left | middle | right |
 |---|---|---|---|
-| `/` | about me | home list | who I am and the first three projects |
-| `/contact`, `/stack`, `/faq`, `/links`, `/changelog` | about me | home list | the section |
-| `/projects`, `/blog`, `/rigs` | about me | home list | the whole folder |
+| `/` | whoami | home list | who I am and the first three projects |
+| `/contact`, `/stack`, `/faq`, `/links`, `/changelog` | whoami | home list | the section |
+| `/projects`, `/blog`, `/rigs` | whoami | home list | the whole folder |
 | `/projects/[slug]`, `/rigs/[id]` | home list | the folder | the item |
 | `/projects/[slug]/docs`, `/posts/[slug]` | no columns: a full page | | |
 
@@ -53,10 +53,10 @@ and `Esc` do something: they go back to the card. Where `→` and `←` lead is
 decided on the server (`data-enter`, `data-up`). The index of a document marks
 the section being read; that script is in `Document.astro`.
 
-Between 721 and 1040 px there are two columns: about me goes under the home
-list, and on the pages that have no about me the left column is hidden. Up to
+Between 721 and 1040 px there are two columns: whoami goes under the home
+list, and on the pages that do not have it the left column is hidden. Up to
 720 px there is one column and the page itself scrolls: `/` shows who I am, the
-home list, the projects and then about me; every other page shows only its
+home list, the projects and then whoami; every other page shows only its
 content and a "go up" button, with the path fixed on top. The consent banner is
 `sticky` at the bottom, so it never covers the end of the page.
 
@@ -81,7 +81,7 @@ The ones that need data pass the request on to the backend (see "The backend").
 ### `GET|POST /api/counter`
 
 Backs the click counter (`ClickCounter.astro`, drawn in the header and, for
-phones, under about me). Both methods are passed to the
+phones, under whoami). Both methods are passed to the
 backend's `/counter`, which stores the number, and return `{ count }`. If the
 backend fails they answer `502` and the number on screen stays as it was. The
 client sends `POST` as `application/json` with an empty `{}` body.
@@ -304,6 +304,10 @@ its tokens and classes rather than arbitrary values.
 - **Tokens (`@theme`).** A fixed type scale and the colour palette: ink blue,
   amber for what is selected and blue for links. Green and red only say how the
   form went. Every text colour passes WCAG AA on the background.
+- **Background.** `src/assets/isobars.svg`, a weather chart with a low off the coast
+  of Galicia, fixed behind everything. On a desktop each column paints its own
+  piece of it (`background-attachment: fixed`), because it has to be opaque to
+  slide over the others. Fainter where there is mostly text.
 - **Fonts.** Red Hat Mono for the path, titles, navigation and code; Red Hat
   Text for reading. They are served from this site (`src/assets/fonts/`, with
   their licence), cut down to Latin.

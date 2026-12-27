@@ -14,7 +14,7 @@ as any other.
 
 | Route | What it is |
 |---|---|
-| `/` | Who I am and the latest projects, next to about me and the list of sections |
+| `/` | Who I am and the latest projects, next to my links and the list of sections |
 | `/contact` | The contact form, with attachments up to 3 GB |
 | `/projects`, `/projects/[slug]` | Things I built: list and one card per project |
 | `/projects/[slug]/docs` | Documentation of a project as a full page, with its index |
