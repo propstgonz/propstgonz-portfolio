@@ -19,10 +19,11 @@ export function initTypewriter(
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   function type() {
+    if (!el?.isConnected) return; // the page changed to one without it
     const cur = messages[mi];
     if (ci < cur.length) {
       ci++;
-      if (el) el.textContent = cur.slice(0, ci);
+      el.textContent = cur.slice(0, ci);
       timer = setTimeout(type, typingMs + Math.random() * 20);
     } else {
       timer = setTimeout(erase, pauseMs);
@@ -30,9 +31,10 @@ export function initTypewriter(
   }
 
   function erase() {
+    if (!el?.isConnected) return;
     if (ci > 0) {
       ci--;
-      if (el) el.textContent = (el.textContent ?? '').slice(0, ci);
+      el.textContent = (el.textContent ?? '').slice(0, ci);
       timer = setTimeout(erase, erasingMs);
     } else {
       mi = (mi + 1) % messages.length;

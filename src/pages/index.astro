@@ -22,7 +22,8 @@ const schema = {
 };
 ---
 <Explorer site={site} section="readme" title={about.fullName ? `${name} — propstgonz` : 'propstgonz'} description={about.role} schema={schema}>
-  <div class="hello">
+  {/* on a phone #view has no box of its own here, so "skip to content" comes to this one */}
+  <div class="hello" id="hello" tabindex="-1">
     <h1>{name}</h1>
     <p class="lead">{about.role}</p>
     <p class="bio">{about.bio}</p>

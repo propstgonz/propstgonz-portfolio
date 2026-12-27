@@ -89,6 +89,8 @@
   :root {
     color-scheme: dark;
     scrollbar-gutter: stable;
+    /* nothing that gets the focus or is linked to ends up under the fixed bar */
+    scroll-padding-top: 72px;
   }
 
   /* the explorer is one screen tall: nothing to keep room for */
@@ -230,6 +232,7 @@
     text-align: center;
     cursor: pointer;
     user-select: none;
+    touch-action: manipulation; /* clicking fast on a phone would zoom in */
     transition: background-color 0.15s;
   }
   .head > .clicks { align-self: stretch; margin: 0; border-left: 1px solid var(--color-b1); border-top-right-radius: 7px; }
@@ -304,7 +307,7 @@
   .facts ~ :is(.cover, .prose) { margin-top: 28px; }
   /* Documentation, posts and the panel's preview */
   .prose { font: 17px/1.7 var(--font-sans); color: #c9d1dd; max-width: 680px; overflow-wrap: anywhere; }
-  .prose h2 { font: 600 28px/1.2 var(--font-mono); letter-spacing: -0.03em; word-spacing: -0.2em; color: var(--color-text); margin: 56px 0 12px; scroll-margin-top: 84px; }
+  .prose h2 { font: 600 28px/1.2 var(--font-mono); letter-spacing: -0.03em; word-spacing: -0.2em; color: var(--color-text); margin: 56px 0 12px; scroll-margin-top: 12px; }
   .prose h3 { font: 600 20px/1.35 var(--font-mono); word-spacing: -0.15em; color: var(--color-text); margin: 36px 0 8px; }
   .prose :is(h4, h5, h6) { font: 600 17px/1.5 var(--font-sans); color: var(--color-text); margin: 28px 0 4px; }
   .prose :is(p, ul, ol, blockquote) { margin-top: 16px; }
@@ -319,12 +322,11 @@
   .prose code { font: 0.87em var(--font-mono); color: var(--color-text); background: var(--color-s2); padding: 2px 6px; border-radius: 4px; }
   .prose blockquote { border-left: 2px solid var(--color-b3); padding-left: 18px; color: var(--color-text2); }
   .prose hr { border-color: var(--color-b1); margin: 40px 0; }
-  .prose img { max-width: 100%; max-height: 420px; width: auto; height: auto; margin-top: 28px; border-radius: 8px; }
-  /* a post's first ## is a long opening sentence, not a title */
-  [lang='es'] .prose > h2:first-of-type { font: 600 21px/1.45 var(--font-sans); letter-spacing: 0; word-spacing: 0; color: var(--color-text); margin: 0 0 20px; }
-  [lang='es'] .prose > img + h2:first-of-type { margin-top: 32px; }
-  /* a line in italics right under a picture or a table is its caption */
-  .prose :is(p:has(> img:only-child) + p, .table-box + p) > em:only-child { font-style: normal; font-size: 14.5px; color: var(--color-text2); }
+  .prose img { max-width: 100%; max-height: 420px; height: auto; object-fit: contain; object-position: left; margin-top: 28px; border-radius: 8px; }
+  /* a ## that opens a post is a long sentence, not a title */
+  .document[lang='es'] .prose > :is(h2:first-child, img:first-child + h2) { font: 600 21px/1.45 var(--font-sans); letter-spacing: 0; word-spacing: 0; color: var(--color-text); margin: 0 0 20px; }
+  .document[lang='es'] .prose > img:first-child + h2 { margin-top: 32px; }
+  .prose .caption { font-size: 14.5px; color: var(--color-text2); }
 
   /* Code blocks. The --code-* names are Shiki's (lib/highlight.ts) */
   .prose {
@@ -430,9 +432,12 @@
   .contact [type='submit'] { justify-self: start; }
   .contact textarea { min-height: 104px; resize: vertical; }
   .contact .file { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding-block: 6px; font-size: 12px; cursor: pointer; }
+  /* invisible over the whole box: it takes the clicks and the dropped files */
+  .file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+  .file input::file-selector-button { cursor: pointer; }
   .file .choose { flex: none; padding: 6px 12px; border-radius: 4px; background: var(--color-b1); color: var(--color-text2); }
   .file .filename { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .file:has(:focus-visible) { border-color: var(--color-amber); outline: 2px solid var(--color-amber); outline-offset: 2px; }
+  .file:has(input:focus-visible) { border-color: var(--color-amber); outline: 2px solid var(--color-amber); outline-offset: 2px; }
   .contact .status { font-size: 12px; min-height: 1.6em; }
   .progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; }
   .progress label { grid-column: 1 / -1; }

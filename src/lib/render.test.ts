@@ -116,6 +116,13 @@ test('documentation: alerts, with the text on the same paragraph or on the next 
   assert.match(html, /<blockquote>\s*<p>A quote \[!NOTE\]<\/p>/);
 });
 
+test('documentation: a line in italics under a picture or a table is a caption, a word is not', () => {
+  const table = '| a |\n|---|\n| b |';
+  assert.match(renderDoc('![x](/img/x.webp)\n\n*From above*').html, /<p class="caption">From above<\/p>/);
+  assert.match(renderDoc(`${table}\n\n*In euros*`).html, /<\/table><\/div><p class="caption">In euros<\/p>/);
+  assert.doesNotMatch(renderDoc(`${table}\n\nThis is *not* one.\n\n${table}\n\n*a* and *b*\n\n*Alone*`).html, /caption/);
+});
+
 test('documentation: nothing executable gets in through the new blocks', () => {
   const { html } = renderDoc(
     [

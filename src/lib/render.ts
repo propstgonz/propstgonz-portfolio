@@ -113,6 +113,11 @@ export function renderDoc(markdown: string) {
       (_, kind: string) =>
         `<blockquote class="alert ${kind.toLowerCase()}"><p class="alert-title">${kind[0]}${kind.slice(1).toLowerCase()}</p><p>`,
     )
+    // a line in italics right under a picture or a table is its caption
+    .replace(
+      /(<img[^>]*>(?:<\/p>)?|<\/table>)\s*<p><em>((?:(?!<\/em>)[\s\S])*)<\/em><\/p>/g,
+      '$1<p class="caption">$2</p>',
+    )
     // a wide table scrolls inside its own box
     .replace(/<table>/g, '<div class="table-box"><table>')
     .replace(/<\/table>/g, '</table></div>')

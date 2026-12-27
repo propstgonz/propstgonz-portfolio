@@ -9,6 +9,11 @@ const { typewriter } = (await getContent()).about;
 <script>
   import { initTypewriter } from '../assets/scripts/typewriter';
 
-  const messages = document.getElementById('tw-text')?.dataset.messages;
-  if (messages) initTypewriter('tw-text', JSON.parse(messages));
+  // it lives through the pages with columns; coming back from a document it is a new one
+  document.addEventListener('astro:page-load', () => {
+    const el = document.getElementById('tw-text');
+    if (!el || el.dataset.on) return;
+    el.dataset.on = 'true';
+    initTypewriter('tw-text', JSON.parse(el.dataset.messages!));
+  });
 </script>

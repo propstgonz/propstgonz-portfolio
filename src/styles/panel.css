@@ -27,6 +27,8 @@
   .btn-danger {
     @apply hover:text-red hover:border-red;
   }
+  /* the preview has no script for it */
+  .prose [data-copy] { display: none; }
   .panel-dialog {
     @apply m-auto w-[min(26rem,calc(100vw-2rem))] p-5 rounded-xl bg-s2 border border-b2 text-text shadow-pop
       backdrop:bg-black/70;

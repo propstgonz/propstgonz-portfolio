@@ -21,8 +21,6 @@ interface Props {
   description?: string;
   noindex?: boolean;
   image?: string;
-  type?: 'website' | 'article';
-  locale?: string;
   schema?: object;
   /** Entry of the home list this page belongs to */
   section: string;
@@ -30,7 +28,7 @@ interface Props {
   slug?: string;
 }
 
-const { site, title, description, noindex, image, type, locale, schema, section, slug } = Astro.props;
+const { site, title, description, noindex, image, schema, section, slug } = Astro.props;
 const { content, projects, posts } = site;
 
 const folders: Record<string, Item[]> = {
@@ -65,7 +63,7 @@ else if (section === 'projects' && projects.find(p => p.slug === slug)?.hasDoc) 
   enter = `/projects/${slug}/docs`;
 }
 ---
-<Layout title={title} description={description} noindex={noindex} image={image} type={type} locale={locale} schema={schema}>
+<Layout title={title} description={description} noindex={noindex} image={image} schema={schema} skip={section === 'readme' ? '#hello' : undefined}>
   <div class="app">
     <header class="head">
       <div transition:persist transition:name="avatar">

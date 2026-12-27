@@ -20,13 +20,13 @@ import SectionHeader from './SectionHeader.astro';
     </label>
     <div class="wide flex flex-wrap items-end gap-2">
       <div class="grow basis-56 min-w-0">
-        <label id="cf-file-label" for="cf-file">Attachment, optional, up to 3 GB</label>
-        {/* the browser writes its file button in its own language: the input is hidden, the box is its label */}
-        <label class="field file">
-          <input id="cf-file" name="file" type="file" class="sr-only" aria-labelledby="cf-file-label" />
-          <span class="choose">Choose file</span>
-          <span class="filename" data-filename>No file chosen</span>
-        </label>
+        <label for="cf-file">Attachment, optional, up to 3 GB</label>
+        {/* the browser writes its file button in its own language: this one is painted under the input */}
+        <div class="field file">
+          <span class="choose" aria-hidden="true">Choose file</span>
+          <span class="filename" aria-hidden="true" data-filename>No file chosen</span>
+          <input id="cf-file" name="file" type="file" />
+        </div>
       </div>
       <button type="button" class="btn-secondary" data-remove hidden>Remove file</button>
     </div>
@@ -138,6 +138,7 @@ import SectionHeader from './SectionHeader.astro';
       remove.hidden = submit.disabled || !input.files?.length;
     };
     input.addEventListener('change', showFile);
+    showFile(); // the browser may bring a file back after a reload
     remove.addEventListener('click', () => {
       input.value = '';
       say('');
