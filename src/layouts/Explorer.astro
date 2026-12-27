@@ -20,13 +20,17 @@ interface Props {
   title: string;
   description?: string;
   noindex?: boolean;
+  image?: string;
+  type?: 'website' | 'article';
+  locale?: string;
+  schema?: object;
   /** Entry of the home list this page belongs to */
   section: string;
   /** Project or rig that is open */
   slug?: string;
 }
 
-const { site, title, description, noindex, section, slug } = Astro.props;
+const { site, title, description, noindex, image, type, locale, schema, section, slug } = Astro.props;
 const { content, projects, posts } = site;
 
 const folders: Record<string, Item[]> = {
@@ -61,7 +65,7 @@ else if (section === 'projects' && projects.find(p => p.slug === slug)?.hasDoc) 
   enter = `/projects/${slug}/docs`;
 }
 ---
-<Layout title={title} description={description} noindex={noindex}>
+<Layout title={title} description={description} noindex={noindex} image={image} type={type} locale={locale} schema={schema}>
   <div class="app">
     <header class="head">
       <div transition:persist transition:name="avatar">

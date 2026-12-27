@@ -11,6 +11,10 @@ interface Props {
   site: Site;
   title: string;
   description?: string;
+  image?: string;
+  type?: 'website' | 'article';
+  locale?: string;
+  schema?: object;
   crumbs: { label: string; href: string }[];
   /** Where ← goes back to */
   up: string;
@@ -23,13 +27,13 @@ interface Props {
   lang?: string;
 }
 
-const { site, title, description, crumbs, up, name, lead, cover, contents = [], siblings, lang } = Astro.props;
+const { site, title, description, image, type, locale, schema, crumbs, up, name, lead, cover, contents = [], siblings, lang } = Astro.props;
 const indexed = contents.length > 1;
 const text = lang === 'es'
   ? { contents: 'Contenido', more: 'Más entradas', prev: 'Anterior', next: 'Siguiente' }
   : { contents: 'Contents', more: 'More projects', prev: 'Previous', next: 'Next' };
 ---
-<Layout title={title} description={description}>
+<Layout title={title} description={description} image={image} type={type} locale={locale} schema={schema}>
   <div class="page">
     <header class="bar">
       <div transition:persist transition:name="avatar">

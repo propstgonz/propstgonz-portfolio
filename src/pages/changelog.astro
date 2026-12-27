@@ -5,9 +5,8 @@ import SectionHeader from '../components/SectionHeader.astro';
 import { loadSite } from '../lib/backend';
 
 const site = await loadSite();
-const latest = site.content.logs[0];
 ---
-<Explorer site={site} section="changelog" title="changelog — propstgonz" description={latest && `${latest.date}: ${latest.message}`}>
+<Explorer site={site} section="changelog" title="changelog — propstgonz" description="What has changed on this site, and when.">
   <SectionHeader title="changelog" as="h1" />
   <Logs />
 </Explorer>

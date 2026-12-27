@@ -242,7 +242,7 @@
   .me .clicks { display: none; }
 
   /* Columns */
-  .cols { display: grid; grid-template-columns: minmax(230px, 17vw) minmax(280px, 21vw) minmax(0, 1fr); min-height: 0; }
+  .cols { display: grid; grid-template-columns: minmax(242px, 17vw) minmax(280px, 21vw) minmax(0, 1fr); min-height: 0; }
   /* opaque: columns slide over each other between pages */
   .col { min-width: 0; min-height: 0; overflow: auto; padding: 18px; background: var(--color-bg); scrollbar-width: thin; scrollbar-color: var(--color-b2) transparent; }
   .col:focus-visible { outline-offset: -2px; }
@@ -424,13 +424,15 @@
 
   /* Sections */
   .contact { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 660px; }
-  .contact .wide { grid-column: 1 / -1; }
+  .contact .wide { grid-column: 1 / -1; min-width: 0; }
   .contact label { display: block; font: 14px var(--font-sans); color: var(--color-text2); }
   .contact .field { display: block; margin-top: 5px; font-family: var(--font-mono); }
   .contact [type='submit'] { justify-self: start; }
   .contact textarea { min-height: 104px; resize: vertical; }
-  .contact [type='file'] { font-size: 12px; color: var(--color-text2); }
-  .contact [type='file']::file-selector-button { margin-right: 12px; padding: 6px 12px; border: 0; border-radius: 8px; background: var(--color-b1); color: var(--color-text2); cursor: pointer; }
+  .contact .file { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding-block: 6px; font-size: 12px; cursor: pointer; }
+  .file .choose { flex: none; padding: 6px 12px; border-radius: 4px; background: var(--color-b1); color: var(--color-text2); }
+  .file .filename { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file:has(:focus-visible) { border-color: var(--color-amber); outline: 2px solid var(--color-amber); outline-offset: 2px; }
   .contact .status { font-size: 12px; min-height: 1.6em; }
   .progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; }
   .progress label { grid-column: 1 / -1; }
@@ -571,7 +573,7 @@
     .code button { min-height: 44px; }
     /* wide tables stack each row; those of two columns stay tables */
     .prose .table-box table:has(tr > :nth-child(3)), .prose .table-box table:has(tr > :nth-child(3)) :is(thead, tbody) { display: block; }
-    .prose .table-box tr:has(> :nth-child(3)) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--color-b1); }
+    .prose .table-box tr:has(> :nth-child(3)) { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(50%); gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--color-b1); }
     .prose .table-box tr:has(> :nth-child(3)) > * { border: 0; padding: 0; }
     .prose .table-box tr > :nth-child(n+3) { grid-column: 1 / -1; }
     .prose .flow { flex-direction: column; align-items: flex-start; gap: 26px; }

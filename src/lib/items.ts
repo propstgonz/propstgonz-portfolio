@@ -1,6 +1,6 @@
 // Projects and posts as the columns and the lists show them
 import type { PostSummary, Project } from '../types/content';
-import { thumbSrc } from './thumbs';
+import { thumbSrc } from './thumbs.ts';
 
 export interface Item {
   id: string;
@@ -36,6 +36,16 @@ export const projectLinks = (p: Project) =>
     { href: p.extraRepo, label: 'Backend code' },
     { href: p.live, label: 'Live site' },
   ].filter((l): l is { href: string; label: string } => !!l.href);
+
+/** Every public page, for the sitemap */
+export const sitemapPaths = (projects: Project[], posts: PostSummary[]) => [
+  '/', '/projects', '/rigs', '/blog', '/stack', '/faq', '/links', '/changelog', '/contact',
+  ...projects.flatMap((p) => {
+    const card = `/projects/${encodeURIComponent(p.slug)}`;
+    return p.hasDoc ? [card, `${card}/docs`] : [card];
+  }),
+  ...posts.map((p) => `/posts/${encodeURIComponent(p.slug)}`),
+];
 
 /** '2026-02-03' → '3 de febrero de 2026' */
 export const longDate = (date: string) =>

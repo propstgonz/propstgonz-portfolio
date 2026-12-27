@@ -7,8 +7,9 @@ import { postItems } from '../lib/items';
 
 const site = await loadSite();
 const { posts } = site;
+const { about } = site.content;
 ---
-<Explorer site={site} section="blog" title="blog — propstgonz" description="Blog de propstgonz, en español">
+<Explorer site={site} section="blog" title="blog — propstgonz" description={`Blog de ${about.fullName ?? about.name}, en español.`}>
   <SectionHeader title="blog" as="h1" />
   <div lang="es">
     <p class="text-xs text-text3 mb-3.5">Entradas en español</p>

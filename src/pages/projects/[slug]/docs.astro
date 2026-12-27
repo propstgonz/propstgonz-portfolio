@@ -17,6 +17,16 @@ if (!doc) return Astro.redirect(card);
 
 const { html, sections } = renderDoc(doc);
 
+const origin = Astro.site ?? Astro.url.origin;
+const schema = {
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Projects', item: new URL('/projects', origin).href },
+    { '@type': 'ListItem', position: 2, name: project.name, item: new URL(`/projects/${encodeURIComponent(project.slug)}`, origin).href },
+    { '@type': 'ListItem', position: 3, name: 'Documentation' },
+  ],
+};
+
 const sibling = (p?: Project) => p && { href: `/projects/${p.slug}${p.hasDoc ? '/docs' : ''}`, label: p.name };
 const crumbs = [
   { label: `~${site.content.about.name}`, href: '/' },
@@ -29,6 +39,9 @@ const crumbs = [
   site={site}
   title={`${project.name} documentation — propstgonz`}
   description={project.tagline}
+  image={project.cover?.url}
+  type="article"
+  schema={schema}
   crumbs={crumbs}
   up={card}
   name={project.name}

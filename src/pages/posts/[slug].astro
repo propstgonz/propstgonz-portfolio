@@ -18,6 +18,16 @@ const { html } = renderDoc(post.body);
 const posts = site.posts ?? [];
 const at = posts.findIndex(p => p.slug === slug);
 const sibling = (p?: PostSummary) => p && { href: `/posts/${p.slug}`, label: p.title };
+const { about } = site.content;
+const origin = Astro.site ?? Astro.url.origin;
+const schema = {
+  '@type': 'BlogPosting',
+  headline: post.title,
+  inLanguage: 'es',
+  datePublished: post.pubDate || undefined,
+  author: { '@type': 'Person', name: about.fullName ?? about.name, url: new URL('/', origin).href },
+  mainEntityOfPage: new URL(`/posts/${encodeURIComponent(slug)}`, origin).href,
+};
 const crumbs = [
   { label: `~${site.content.about.name}`, href: '/' },
   { label: 'blog', href: '/blog' },
@@ -28,6 +38,9 @@ const crumbs = [
   site={site}
   title={`${post.title} — propstgonz`}
   description={post.description}
+  type="article"
+  locale="es_ES"
+  schema={schema}
   crumbs={crumbs}
   up="/blog"
   name={post.title}

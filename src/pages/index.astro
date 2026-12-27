@@ -9,8 +9,19 @@ import { projectItems } from '../lib/items';
 const site = await loadSite();
 const { about, socials } = site.content;
 const name = about.fullName ?? about.name;
+const schema = {
+  '@type': 'ProfilePage',
+  mainEntity: {
+    '@type': 'Person',
+    name,
+    alternateName: about.name,
+    description: about.role,
+    url: new URL('/', Astro.site ?? Astro.url.origin).href,
+    sameAs: socials.map(s => s.href).filter(href => href.startsWith('https://')),
+  },
+};
 ---
-<Explorer site={site} section="readme" title={about.fullName ? `${name} — propstgonz` : 'propstgonz'}>
+<Explorer site={site} section="readme" title={about.fullName ? `${name} — propstgonz` : 'propstgonz'} description={about.role} schema={schema}>
   <div class="hello">
     <h1>{name}</h1>
     <p class="lead">{about.role}</p>

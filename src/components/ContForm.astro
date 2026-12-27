@@ -19,10 +19,15 @@ import SectionHeader from './SectionHeader.astro';
       <textarea name="message" required maxlength="5000" class="field"></textarea>
     </label>
     <div class="wide flex flex-wrap items-end gap-2">
-      <label class="grow basis-56 min-w-0">
-        Attachment, optional, up to 3 GB
-        <input name="file" type="file" class="field" />
-      </label>
+      <div class="grow basis-56 min-w-0">
+        <label id="cf-file-label" for="cf-file">Attachment, optional, up to 3 GB</label>
+        {/* the browser writes its file button in its own language: the input is hidden, the box is its label */}
+        <label class="field file">
+          <input id="cf-file" name="file" type="file" class="sr-only" aria-labelledby="cf-file-label" />
+          <span class="choose">Choose file</span>
+          <span class="filename" data-filename>No file chosen</span>
+        </label>
+      </div>
       <button type="button" class="btn-secondary" data-remove hidden>Remove file</button>
     </div>
 
@@ -65,6 +70,7 @@ import SectionHeader from './SectionHeader.astro';
     const percent = box.querySelector<HTMLElement>('[data-percent]')!;
     const input = form.querySelector<HTMLInputElement>('[type=file]')!;
     const remove = form.querySelector<HTMLButtonElement>('[data-remove]')!;
+    const filename = form.querySelector<HTMLElement>('[data-filename]')!;
 
     const say = (text: string, color = '') => {
       status.textContent = text;
@@ -125,25 +131,27 @@ import SectionHeader from './SectionHeader.astro';
 
     box.querySelector('[data-cancel]')!.addEventListener('click', () => uploading?.abort());
 
-    // only with a file to remove, and not while it is being sent
-    const showRemove = () => {
+    // the name of the file, and the button to remove it: only with a file, and not while it is being sent.
+    // Emptying the input or resetting the form fires no change, so call it after those
+    const showFile = () => {
+      filename.textContent = input.files?.[0]?.name ?? 'No file chosen';
       remove.hidden = submit.disabled || !input.files?.length;
     };
-    input.addEventListener('change', showRemove);
+    input.addEventListener('change', showFile);
     remove.addEventListener('click', () => {
       input.value = '';
       say('');
-      showRemove();
+      showFile();
       input.focus();
     });
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       submit.disabled = true;
-      showRemove();
+      showFile();
       await send();
       submit.disabled = false;
-      showRemove();
+      showFile();
       // disabling dropped the focus: with it on the page, an arrow would leave it
       if (document.activeElement === document.body) submit.focus();
     });

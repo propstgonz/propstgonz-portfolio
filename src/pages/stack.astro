@@ -5,9 +5,8 @@ import Tools from '../components/Tools.astro';
 import { loadSite } from '../lib/backend';
 
 const site = await loadSite();
-const description = site.content.tools.map(t => t.name).join(', ');
 ---
-<Explorer site={site} section="stack" title="stack — propstgonz" description={description}>
+<Explorer site={site} section="stack" title="stack — propstgonz" description="The systems, containers, monitoring and database tools I work with.">
   <SectionHeader title="stack" as="h1" />
   <Tools />
 </Explorer>
