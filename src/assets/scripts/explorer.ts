@@ -1,4 +1,4 @@
-// Keyboard and scrolling of the columns. It runs once; the listeners live as long as the tab.
+// Keyboard of the explorer and of documents, and scrolling of the columns. It runs once; the listeners live as long as the tab.
 import { navigate } from 'astro:transitions/client';
 
 // holding an arrow must not ask for one page per key
@@ -6,7 +6,6 @@ const DELAY_MS = 120;
 
 let wanted = ''; // page picked with the arrows that is not on screen yet
 let timer = 0;
-let quiet = 0; // until when scrolling the documentation must not move the mark
 
 const list = () => [...document.querySelectorAll<HTMLAnchorElement>('.now .items a')];
 
@@ -35,21 +34,19 @@ function choose(step: 1 | -1) {
   mark(next);
   next.scrollIntoView({ block: 'nearest' });
 
-  if (next.hash.startsWith('#doc-')) {
-    quiet = Date.now() + 700;
-    document.querySelector(next.hash)?.scrollIntoView();
-  } else {
-    wanted = next.pathname;
-    timer = window.setTimeout(() => navigate(next.pathname), DELAY_MS);
-  }
+  wanted = next.pathname;
+  timer = window.setTimeout(() => navigate(next.pathname), DELAY_MS);
 }
 
 document.addEventListener('keydown', (e) => {
-  const main = document.querySelector<HTMLElement>('main.cols');
+  const main = document.querySelector<HTMLElement>('main.cols, main.document');
   const target = e.target as Element;
   if (!main || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  // a document scrolls natively: only going up. In code and tables ← scrolls sideways
+  const doc = main.matches('.document');
+  if (doc && e.key !== 'ArrowLeft' && e.key !== 'Escape') return;
   // in a field the keys type, and in the right column the arrows scroll
-  if (target.closest('input, textarea, select, summary, #view')) return;
+  if (target.closest(doc ? 'input, textarea, select, pre, .table-box' : 'input, textarea, select, summary, #view')) return;
 
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     // on a phone the list is hidden outside /: the arrows scroll the content instead,
@@ -107,18 +104,7 @@ document.addEventListener('astro:after-swap', () => {
   else if (wanted) mark(list().find((a) => a.pathname === wanted));
 });
 
-// in the documentation the mark follows what is being read
 document.addEventListener('astro:page-load', () => {
   reveal();
   restore(); // after a reload, or once the images are in
-  const view = document.getElementById('view');
-  const index = list().filter((a) => a.hash.startsWith('#doc-'));
-  if (!view || !index.length) return;
-
-  view.addEventListener('scroll', () => {
-    if (Date.now() < quiet) return;
-    const line = view.getBoundingClientRect().top + 160;
-    const read = index.filter((a) => (document.querySelector(a.hash)?.getBoundingClientRect().top ?? line) < line);
-    mark(read.at(-1) ?? index[0]);
-  }, { passive: true });
 });

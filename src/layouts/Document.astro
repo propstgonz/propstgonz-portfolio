@@ -1,0 +1,111 @@
+---
+// A page read from top to bottom: bar with the path, title, text with its index.
+import Layout from './Layout.astro';
+import Avatar from '../components/Avatar.astro';
+import DotBreaks from '../components/DotBreaks.astro';
+import Footer from '../components/Footer.astro';
+import Path from '../components/Path.astro';
+import type { Site } from '../lib/backend';
+
+interface Props {
+  site: Site;
+  title: string;
+  description?: string;
+  crumbs: { label: string; href: string }[];
+  /** Where ← goes back to */
+  up: string;
+  /** The h1 */
+  name: string;
+  lead?: string;
+  cover?: { url: string; alt: string };
+  contents?: { id: string; title: string }[];
+  siblings?: { prev?: { href: string; label: string }; next?: { href: string; label: string } };
+  lang?: string;
+}
+
+const { site, title, description, crumbs, up, name, lead, cover, contents = [], siblings, lang } = Astro.props;
+const indexed = contents.length > 1;
+---
+<Layout title={title} description={description}>
+  <div class="page">
+    <header class="bar">
+      <div transition:persist transition:name="avatar">
+        <Avatar name={site.content.about.name} />
+      </div>
+      <Path crumbs={crumbs} />
+    </header>
+
+    <main id="main" class="document" data-up={up}>
+      <header class="intro">
+        <h1><DotBreaks text={name} /></h1>
+        {lead && <p class="lead">{lead}</p>}
+        <slot name="facts" />
+      </header>
+
+      {cover?.url && <img class="cover" src={cover.url} alt={cover.alt} width="1600" height="686" fetchpriority="high" />}
+
+      <div class="body">
+        {indexed && (
+          <details class="toc-small">
+            <summary>Contents</summary>
+            <nav aria-label="Contents"><ol>{contents.map(s => <li><a href={`#${s.id}`}>{s.title}</a></li>)}</ol></nav>
+          </details>
+        )}
+        <article id="view" class="prose" tabindex="-1" lang={lang}><slot /></article>
+        {indexed && (
+          <nav class="toc" aria-labelledby="toc-title">
+            <p id="toc-title">Contents</p>
+            <ol>{contents.map(s => <li><a href={`#${s.id}`}>{s.title}</a></li>)}</ol>
+          </nav>
+        )}
+      </div>
+
+      {siblings && (
+        <nav class="siblings" aria-label="More projects">
+          {siblings.prev && <a href={siblings.prev.href}><span>Previous</span><b>{siblings.prev.label}</b></a>}
+          {siblings.next && <a class="next" href={siblings.next.href}><span>Next</span><b>{siblings.next.label}</b></a>}
+        </nav>
+      )}
+    </main>
+
+    <Footer up={up}><span slot="keys"><kbd>←</kbd> go up</span></Footer>
+  </div>
+</Layout>
+
+<script>
+  import '../assets/scripts/explorer';
+
+  // the index marks what is being read
+  document.addEventListener('astro:page-load', () => {
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('.toc a')];
+    if (!links.length) return;
+
+    const mark = () => {
+      const end = scrollY > 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+      // the attribute, not a.hash: that one comes percent-encoded with accents
+      const read = links.filter((a) => document.getElementById(a.getAttribute('href')!.slice(1))!.getBoundingClientRect().top < 160);
+      const current = end ? links.at(-1) : (read.at(-1) ?? links[0]);
+      for (const a of links) {
+        if (a === current) a.setAttribute('aria-current', 'true');
+        else a.removeAttribute('aria-current');
+      }
+    };
+
+    const leave = new AbortController();
+    addEventListener('scroll', mark, { passive: true, signal: leave.signal });
+    document.addEventListener('astro:before-swap', () => leave.abort(), { once: true });
+    mark();
+  });
+
+  document.addEventListener('click', async (e) => {
+    const button = (e.target as Element).closest('[data-copy]');
+    if (!button) return;
+    try {
+      await navigator.clipboard.writeText(button.closest('.code')!.querySelector('pre')!.textContent!);
+      button.textContent = 'Copied';
+    } catch {
+      button.textContent = 'Failed';
+    }
+    setTimeout(() => (button.textContent = 'Copy'), 1500);
+  });
+</script>

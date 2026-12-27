@@ -1,0 +1,18 @@
+---
+interface Props {
+  crumbs: { label: string; href: string }[];
+}
+
+const { crumbs } = Astro.props;
+---
+<nav aria-label="Path">
+  <ol class="path">
+    {crumbs.map((crumb, i) => (
+      <li>
+        {i === crumbs.length - 1
+          ? <span aria-current="page">{crumb.label}</span>
+          : <a href={crumb.href}>{crumb.label}</a>}
+      </li>
+    ))}
+  </ol>
+</nav>

@@ -8,6 +8,7 @@ import ClickCounter from '../components/ClickCounter.astro';
 import Footer from '../components/Footer.astro';
 import IP from '../components/IP.astro';
 import ItemList from '../components/ItemList.astro';
+import Path from '../components/Path.astro';
 import SectionHeader from '../components/SectionHeader.astro';
 import Socials from '../components/Socials.astro';
 import Typewriter from '../components/Typewriter.astro';
@@ -23,11 +24,9 @@ interface Props {
   section: string;
   /** Project, rig or post that is open */
   slug?: string;
-  /** Index of the documentation, only on /projects/x/docs */
-  contents?: { id: string; title: string }[];
 }
 
-const { site, title, description, noindex, section, slug, contents } = Astro.props;
+const { site, title, description, noindex, section, slug } = Astro.props;
 const { content, projects, posts } = site;
 
 const folders: Record<string, Item[]> = {
@@ -55,10 +54,10 @@ if (section !== 'philosophy') crumbs.push({ label: section, href: `/${section}` 
 if (slug) crumbs.push({ label: slug, href: '' });
 
 // ← goes up one level, → goes in
-const up = contents ? `/projects/${slug}` : crumbs.at(-2)?.href;
+const up = crumbs.at(-2)?.href;
 let enter: string | undefined;
 if (!slug) enter = folder?.[0]?.href;
-else if (!contents && section === 'projects' && projects.find(p => p.slug === slug)?.hasDoc) {
+else if (section === 'projects' && projects.find(p => p.slug === slug)?.hasDoc) {
   enter = `/projects/${slug}/docs`;
 }
 ---
@@ -69,17 +68,7 @@ else if (!contents && section === 'projects' && projects.find(p => p.slug === sl
         <Avatar name={content.about.name} />
       </div>
       <div class="min-w-0">
-        <nav aria-label="Path">
-          <ol class="path">
-            {crumbs.map((crumb, i) => (
-              <li>
-                {i === crumbs.length - 1
-                  ? <span aria-current="page">{crumb.label}</span>
-                  : <a href={crumb.href}>{crumb.label}</a>}
-              </li>
-            ))}
-          </ol>
-        </nav>
+        <Path crumbs={crumbs} />
         <div transition:persist transition:name="typewriter">
           <Typewriter />
         </div>
@@ -89,12 +78,7 @@ else if (!contents && section === 'projects' && projects.find(p => p.slug === sl
 
     {/* A column keeps its name from page to page, so it slides instead of being redrawn */}
     <main id="main" class:list={['cols', section === 'philosophy' && 'is-home']} data-up={up} data-enter={enter}>
-      {contents ? (
-        <nav class="card col parent" aria-label="Projects" data-col="c-projects" transition:name="c-projects" transition:animate="initial">
-          <SectionHeader title="projects" />
-          <ItemList items={folder.map(p => ({ ...p, image: undefined }))} current={slug} mark="true" />
-        </nav>
-      ) : slug ? (
+      {slug ? (
         <nav class="card col parent" aria-label="Sections" data-col="c-home" transition:name="c-home" transition:animate="initial">
           <SectionHeader title="home" />
           <ItemList items={home} current={section} mark="true" />
@@ -108,12 +92,7 @@ else if (!contents && section === 'projects' && projects.find(p => p.slug === sl
         </aside>
       )}
 
-      {contents ? (
-        <nav class="card col now" aria-label="Sections of this document" data-col="c-doc" transition:name="c-doc" transition:animate="initial">
-          <SectionHeader title="contents" />
-          <ItemList items={contents.map(s => ({ id: s.id, label: s.title, href: `#${s.id}` }))} current={contents[0]?.id} mark="true" />
-        </nav>
-      ) : slug ? (
+      {slug ? (
         <nav class="card col now" aria-label={section} data-col={`c-${section}`} transition:name={`c-${section}`} transition:animate="initial">
           <SectionHeader title={section} />
           <ItemList items={folder} current={slug} lang={section === 'blog' ? 'es' : undefined} />

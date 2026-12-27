@@ -1,0 +1,54 @@
+# The whole site on this computer, to try changes before deploying: http://localhost:4321
+#   docker compose -f docker-compose.local.yml up --build
+# It needs the backend's repo next to this one, and ../datos-local with a copy of the
+# public content (content.json, projects.json, posts.json, importar.sh and bucket/).
+# "down -v" starts again from that copy. No email is sent.
+name: portfolio-local
+
+services:
+  web:
+    build: .
+    ports:
+      - "127.0.0.1:4321:4321"
+    environment:
+      API_URL: http://backend:3000
+      API_KEY: local
+      # Docker's own addresses: /panel opens from this computer
+      LAN_NETWORKS: "172.16.0.0/12,192.168.0.0/16"
+    depends_on:
+      - backend
+
+  backend:
+    build: ../propstgonz-backend
+    # the volumes belong to root
+    user: root
+    environment:
+      API_KEY: local
+      DATABASE_URL: mongodb://mongo:27017/portfolio-web
+      BUCKET_URL: http://localhost:4322
+      SITE_URL: http://localhost:4321
+    volumes:
+      - portfolio:/portfolio
+      - ../datos-local/bucket:/portfolio/bucket
+      - messages:/messages
+    restart: on-failure
+    depends_on:
+      - mongo
+
+  bucket:
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:4322:80"
+    volumes:
+      - ../datos-local/bucket:/usr/share/nginx/html:ro
+
+  mongo:
+    image: mongo:8
+    volumes:
+      - mongo:/data/db
+      - ../datos-local:/docker-entrypoint-initdb.d:ro
+
+volumes:
+  portfolio:
+  messages:
+  mongo:

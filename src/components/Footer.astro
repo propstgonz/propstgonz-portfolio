@@ -9,7 +9,7 @@ const time = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '
 ---
 <footer class="foot">
   {up && <a class="up" href={up}>↑ go up</a>}
-  <span class="keys"><kbd>↑ ↓</kbd> choose &nbsp; <kbd>→</kbd> open &nbsp; <kbd>←</kbd> go up</span>
+  <span class="keys"><slot name="keys"><kbd>↑ ↓</kbd> choose &nbsp; <kbd>→</kbd> open &nbsp; <kbd>←</kbd> go up</slot></span>
   <span class="info">
     <span>last rebuild: {import.meta.env.BUILD_DATE}</span>
     <span><span data-clock>{time}</span> in Galicia</span>

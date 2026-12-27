@@ -1,5 +1,6 @@
 import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
+import { highlight } from './highlight.ts';
 
 const SAFE_LINK: sanitizeHtml.Transformer = (tagName, attribs) => ({
   tagName,
@@ -78,23 +79,44 @@ export function renderMarkdown(markdown: string): string {
 // Project documentation keeps its heading levels: only # moves down, the title is the h1
 const DOC_HTML: sanitizeHtml.IOptions = {
   ...SAFE_HTML,
+  // the language of a code block, and nothing else
+  allowedClasses: { code: ['language-*'] },
   transformTags: { h1: 'h2', a: SAFE_LINK, img: SAFE_IMG },
 };
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
+
+/** The text of a piece of HTML that sanitize-html wrote. */
+const plain = (html: string) =>
+  html
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(amp|lt|gt|quot|#39);/g, (_, name: string) => ENTITIES[name]);
+
+// ```flow blocks: one path per line, "a -> b -> c". The text stays escaped as it came.
+const flow = (html: string) =>
+  html
+    .replace(/<[^>]*>/g, '')
+    .split('\n')
+    .filter((line) => line.trim())
+    .map((line) => `<ol class="flow">${line.split('-&gt;').map((step) => `<li>${step.trim()}</li>`).join('')}</ol>`)
+    .join('');
+
+function codeBlock(html: string, lang = ''): string {
+  if (lang === 'flow') return flow(html);
+  const label = lang === 'text' ? '' : lang;
+  return `<div class="code"><p>${label}<button type="button" data-copy>Copy</button></p>${highlight(plain(html), lang)}</div>`;
+}
 
 /** Markdown of a project's documentation → safe HTML, plus the list of its ## titles. */
 export function renderDoc(markdown: string) {
   const sections: { id: string; title: string }[] = [];
   const used = new Set<string>();
 
+  // The regexes are safe because sanitize-html has already written the HTML: always the
+  // same way, only with the attributes allowed above, and with every < of a text escaped
   const html = sanitizeHtml(marked.parse(endHtmlBlocks(markdown), { async: false }), DOC_HTML)
-    // safe to do with a regex: sanitize-html writes every h2 the same way, without attributes
     .replace(/<h2>([\s\S]*?)<\/h2>/g, (_, inner: string) => {
-      const title = inner
-        .replace(/<[^>]*>/g, '')
-        .replace(/&(amp|lt|gt|quot|#39);/g, (_entity, name: string) => ENTITIES[name])
-        .trim();
+      const title = plain(inner).trim();
       // the prefix keeps them apart from the ids of the page itself
       const base = `doc-${title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')}`;
       let id = base;
@@ -102,7 +124,20 @@ export function renderDoc(markdown: string) {
       used.add(id);
       sections.push({ id, title });
       return `<h2 id="${id}">${inner}</h2>`;
-    });
+    })
+    // GitHub's alerts: > [!NOTE]
+    .replace(
+      /<blockquote>\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(?:<\/p>\s*<p>)?/g,
+      (_, kind: string) =>
+        `<blockquote class="alert ${kind.toLowerCase()}"><p class="alert-title">${kind[0]}${kind.slice(1).toLowerCase()}</p><p>`,
+    )
+    // a wide table scrolls inside its own box
+    .replace(/<table>/g, '<div class="table-box"><table>')
+    .replace(/<\/table>/g, '</table></div>')
+    .replace(
+      /<pre><code(?: class="language-([\w+#-]+)[^"]*")?>([\s\S]*?)<\/code><\/pre>/g,
+      (_, lang: string | undefined, code: string) => codeBlock(code, lang),
+    );
 
   return { html, sections };
 }

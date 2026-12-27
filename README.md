@@ -85,6 +85,14 @@ pnpm dev
 pnpm test   # markdown renderer, thumbnails, attachment upload, LAN check, visits
 ```
 
+The whole site with its backend, database and images, in Docker:
+
+```bash
+docker compose -f docker-compose.local.yml up --build
+```
+
+What it needs next to this repo is written at the top of that file.
+
 ## Production (without Docker)
 
 ```bash

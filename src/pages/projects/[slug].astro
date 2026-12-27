@@ -3,18 +3,14 @@ import Explorer from '../../layouts/Explorer.astro';
 import DotBreaks from '../../components/DotBreaks.astro';
 import Thumb from '../../components/Thumb.astro';
 import { loadSite } from '../../lib/backend';
-import { projectItems } from '../../lib/items';
+import { projectItems, projectLinks } from '../../lib/items';
 
 const site = await loadSite();
 const project = site.projects.find(p => p.slug === Astro.params.slug);
 if (!project) return new Response(null, { status: 404 });
 
 const { image } = projectItems([project])[0];
-const links = [
-  { href: project.repo, label: 'Source code' },
-  { href: project.extraRepo, label: 'Backend code' },
-  { href: project.live, label: 'Live site' },
-].filter(l => l.href);
+const links = projectLinks(project);
 ---
 <Explorer site={site} section="projects" slug={project.slug} title={`${project.name} — propstgonz`} description={project.tagline}>
   <div class="top">

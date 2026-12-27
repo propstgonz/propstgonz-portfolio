@@ -2,6 +2,8 @@
 import { ClientRouter } from 'astro:transitions';
 import ConsentBanner from '../components/ConsentBanner.astro';
 import '../styles/global.css';
+import mono from '../assets/fonts/red-hat-mono.woff2?url';
+import text from '../assets/fonts/red-hat-text.woff2?url';
 
 interface Props {
   title?: string;
@@ -25,7 +27,7 @@ const image = new URL('/metaimage.jpg', origin).href;
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#080B10" />
+    <meta name="theme-color" content="#0d141f" />
     {noindex && <meta name="robots" content="noindex" />}
     {!noindex && <link rel="canonical" href={canonical} />}
     <meta property="og:type" content="website" />
@@ -38,6 +40,8 @@ const image = new URL('/metaimage.jpg', origin).href;
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <title>{title}</title>
+    <link rel="preload" as="font" type="font/woff2" href={mono} crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href={text} crossorigin />
     <meta name="visit" content={Astro.locals.visit} />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

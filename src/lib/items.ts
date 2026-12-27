@@ -29,3 +29,14 @@ export const postItems = (posts: PostSummary[]): Item[] =>
     href: `/posts/${p.slug}`,
     image: p.image?.url && thumbSrc(p.slug, p.image.url, 'post'),
   }));
+
+export const projectLinks = (p: Project) =>
+  [
+    { href: p.repo, label: 'Source code' },
+    { href: p.extraRepo, label: 'Backend code' },
+    { href: p.live, label: 'Live site' },
+  ].filter((l): l is { href: string; label: string } => !!l.href);
+
+/** '2026-08-01' → 'August 2026' */
+export const monthYear = (date: string) =>
+  new Date(date).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });

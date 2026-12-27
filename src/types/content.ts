@@ -2,6 +2,7 @@
 
 export interface About {
   name: string;
+  fullName?: string;
   role: string;
   tagline: string;
   bio: string;
@@ -74,6 +75,9 @@ export interface Project {
   extraRepo?: string;
   live?: string;
   image?: string;
+  /** YYYY-MM-DD */
+  date?: string;
+  cover?: { url: string; alt: string };
   hasDoc: boolean;
 }
 

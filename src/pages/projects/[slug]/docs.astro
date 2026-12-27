@@ -1,12 +1,13 @@
 ---
-import Explorer from '../../../layouts/Explorer.astro';
-import Thumb from '../../../components/Thumb.astro';
+import Document from '../../../layouts/Document.astro';
 import { getProject, loadSite } from '../../../lib/backend';
-import { projectItems } from '../../../lib/items';
+import { monthYear, projectLinks } from '../../../lib/items';
 import { renderDoc } from '../../../lib/render';
+import type { Project } from '../../../types/content';
 
 const site = await loadSite();
-const project = site.projects.find(p => p.slug === Astro.params.slug);
+const at = site.projects.findIndex(p => p.slug === Astro.params.slug);
+const project = site.projects[at];
 if (!project) return new Response(null, { status: 404 });
 
 const card = `/projects/${project.slug}`;
@@ -14,18 +15,31 @@ const doc = project.hasDoc ? (await getProject(project.slug))?.doc : undefined;
 if (!doc) return Astro.redirect(card);
 
 const { html, sections } = renderDoc(doc);
-const { image } = projectItems([project])[0];
+
+const sibling = (p?: Project) => p && { href: `/projects/${p.slug}${p.hasDoc ? '/docs' : ''}`, label: p.name };
+const crumbs = [
+  { label: `~${site.content.about.name}`, href: '/' },
+  { label: 'projects', href: '/projects' },
+  { label: project.slug, href: card },
+  { label: 'docs', href: '' },
+];
 ---
-<Explorer site={site} section="projects" slug={project.slug} contents={sections} title={`${project.name} documentation — propstgonz`} description={project.tagline}>
-  <article class="doc">
-    <div class="top">
-      {image && <Thumb src={image} />}
-      <div class="min-w-0">
-        {/* a name that is a domain breaks after a dot, not in the middle of a word */}
-        <h1 class="title">{project.name.split(/(?<=\.)/).map(part => <>{part}<wbr /></>)}</h1>
-        <p class="lead">{project.tagline}</p>
-      </div>
-    </div>
-    <div class="prose" set:html={html} />
-  </article>
-</Explorer>
+<Document
+  site={site}
+  title={`${project.name} documentation — propstgonz`}
+  description={project.tagline}
+  crumbs={crumbs}
+  up={card}
+  name={project.name}
+  lead={project.tagline}
+  cover={project.cover}
+  contents={sections}
+  siblings={{ prev: sibling(site.projects[at - 1]), next: sibling(site.projects[at + 1]) }}
+>
+  <div class="facts" slot="facts">
+    {project.date && <time datetime={project.date}>{monthYear(project.date)}</time>}
+    <ul aria-label="Stack">{project.stack.map(s => <li>{s}</li>)}</ul>
+    {projectLinks(project).map(l => <a href={l.href} target="_blank" rel="noopener noreferrer">{l.label} ↗</a>)}
+  </div>
+  <Fragment set:html={html} />
+</Document>

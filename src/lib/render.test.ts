@@ -85,3 +85,45 @@ test('documentation: # is not a second h1, ids from the markdown are dropped', (
   assert.match(html, /<h2 id="doc-a">a<\/h2>/);
   assert.doesNotMatch(html, /<h1|<script|onclick|id="main"/);
 });
+
+test('documentation: code blocks keep their text, with the language and a copy button', () => {
+  const { html } = renderDoc('```bash\necho "<b>&amp;</b>" # hi\n```\n\n```nope\na < b\n```\n\n```\nplain\n```');
+  const text = html.replace(/<[^>]*>/g, '').replace(/&#x3C;/g, '<').replace(/&#x26;|&amp;/g, '&');
+  assert.match(text, /bashCopyecho "<b>&amp;<\/b>" # hi/);
+  assert.match(html, /var\(--code-token-comment\)/);
+  assert.match(text, /nopeCopya < b/);
+  assert.match(text, /Copyplain/);
+  assert.equal(html.match(/<button type="button" data-copy>/g)?.length, 3);
+});
+
+test('documentation: a flow block is one list per line', () => {
+  const { html } = renderDoc('```flow\nBrowser -> Traefik -> <b>web</b>\nBrowser -> bucket\n```');
+  assert.equal(
+    html.trim(),
+    '<ol class="flow"><li>Browser</li><li>Traefik</li><li>&lt;b&gt;web&lt;/b&gt;</li></ol><ol class="flow"><li>Browser</li><li>bucket</li></ol>',
+  );
+});
+
+test('documentation: alerts, with the text on the same paragraph or on the next one', () => {
+  const { html } = renderDoc('> [!WARNING]\n> Plain **HTTP**.\n\n> [!NOTE]\n>\n> Later.\n\n> A quote [!NOTE]');
+  assert.match(html, /<blockquote class="alert warning"><p class="alert-title">Warning<\/p><p>Plain <strong>HTTP<\/strong>\.<\/p>/);
+  assert.match(html, /<blockquote class="alert note"><p class="alert-title">Note<\/p><p>Later\.<\/p>/);
+  assert.match(html, /<blockquote>\s*<p>A quote \[!NOTE\]<\/p>/);
+});
+
+test('documentation: nothing executable gets in through the new blocks', () => {
+  const { html } = renderDoc(
+    [
+      '```bash"onclick="alert(1)\n<img src=x onerror=alert(1)>\n```',
+      '```flow\n<img src=x onerror=alert(1)> -> <script>alert(1)</script>\n```',
+      '<pre><code class="language-bash evil" onclick="alert(1)"><img src=x onerror=alert(1)>&lt;script&gt;alert(1)&lt;/script&gt;</code></pre>',
+      '<pre><code class="language-flow"><b onclick="x()">a</b> -&gt; &lt;script&gt;</code></pre>',
+      '> [!NOTE]\n> <script>alert(1)</script><button data-copy onclick="x()">b</button>',
+      '| <script>alert(1)</script> |\n|---|\n| <div class="code" onclick="x()">c</div> |',
+    ].join('\n\n'),
+  );
+  // what is left are tags the renderer writes itself, or escaped text
+  const tags = html.match(/<[^>]*>/g) ?? [];
+  assert.doesNotMatch(tags.join('\n'), /script|onclick|onerror|evil|<img|<b[ >]/i);
+  assert.equal(html.match(/<button/g)?.length, 2);
+});
