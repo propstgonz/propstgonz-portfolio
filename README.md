@@ -37,8 +37,7 @@ as any other.
 - **shiki**, on the server, for the colours of the code blocks
 - **sharp** for the thumbnails of posts and projects
 - **htmlparser2** finds the texts of a page and where they are in the HTML, so
-  the translation can put them back in place. It was already installed as a
-  dependency of sanitize-html; it is now listed directly
+  the translation can put them back in place
 - **Google Gemini**, through the backend, for the translation and the assistant
 - **pnpm** as the package manager
 - No UI framework. Interactivity is plain, component-scoped `<script>`
@@ -53,13 +52,16 @@ src/
   components/   one responsibility per component (see below)
   layouts/      Layout.astro — <head>, ClientRouter; Explorer.astro — the columns; Document.astro — a full page of text
   pages/        routes + API routes (src/pages/api/)
+  middleware.ts every request: the panel's gate, body sizes, origins, visits, page translation
   lib/          backend client, markdown renderer, thumbnails, LAN check, what counts as a visit,
                 page translation (localize, translate, warm, languages), the assistant (chat)
   assets/       client scripts (keyboard, attachment upload, typewriter, language picker, the
                 assistant's chat; the panel in scripts/panel/)
+  styles/       global.css (theme tokens and classes), chat.css, panel.css
 public/         static files, including the stack logos (icons/stack/)
 docs/
   ARCHITECTURE.md   API routes, backend contract, security notes
+Dockerfile, docker-compose.yml, docker-compose.local.yml, Jenkinsfile   build and deploy (see below)
 ```
 
 No content lives in this repo: texts, projects, posts and the click counter
@@ -96,7 +98,7 @@ open `/panel`; empty, nobody can. Full reference in `docs/ARCHITECTURE.md`.
 corepack enable
 pnpm install
 pnpm dev
-pnpm test   # markdown renderer, thumbnails, attachment upload, LAN check, visits, sitemap
+pnpm test   # every *.test.ts: rendering, translation, chat, thumbnails, upload, LAN check, visits, sitemap
 ```
 
 The whole site with its backend, database and images, in Docker:
@@ -162,9 +164,10 @@ Snapshot previous image → Build → Deploy → Health check**.
 1. **Checkout** — clones the repo, resolves the short commit SHA
    (`env.GIT_SHA`) via `git rev-parse` for use in every later log line.
 2. **Preflight** — fails fast, before wasting time on a `--no-cache`
-   build, if the Docker daemon isn't reachable, `.env` doesn't exist in
-   the workspace (required by `env_file: .env`), or `docker-compose.yml`
-   doesn't parse (`docker compose config -q`).
+   build, if the Docker daemon isn't reachable, if there is no `.env` after
+   copying it from `/var/jenkins_home/envs/propstgonz-portfolio/.env` (required by
+   `env_file: .env`; outside the workspace, so it survives wipes), or if
+   `docker-compose.yml` doesn't parse (`docker compose config -q`).
 3. **Snapshot previous image** — if a `propstgonz-web:latest` image
    already exists on the host (i.e. this isn't the first deploy), tags
    it `propstgonz-web:rollback` before the build overwrites `:latest`.
@@ -200,10 +203,12 @@ reaches the browser.
 - **Translation.** A visitor who reads in another language gets the page in that
   language. The language is picked in the footer, or taken from the browser at
   first. Each text is translated once and kept, so a page costs something only
-  the first time it is read in a language.
+  the first time it is read in a language. The pages a translated page links to
+  are prepared in the background, so the next click is ready too.
 - **Assistant.** A button on every page opens a chat that answers questions about
   the portfolio, from what the site and the panel say. Each answer says where its
-  facts come from.
+  facts come from. Anything else, such as code, homework or sums, gets one sentence
+  and a link back to the portfolio.
 
 Without a key in the backend, both disappear: no picker, no button, and the site
 works as before. The site only shows them when the backend says they work.

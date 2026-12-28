@@ -53,7 +53,7 @@ export const POST: APIRoute = async (context) => {
       const res = await call('/translate', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ lang: asked.lang, page: asked.page, segments }),
+        body: JSON.stringify({ lang: asked.lang, segments }),
       });
       return res.ok ? ((await res.json()) as { texts: (string | null)[] }).texts : null;
     });

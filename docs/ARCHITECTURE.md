@@ -146,6 +146,11 @@ the answer is a stream of server-sent events. It answers `404` while the assista
 is off, `403` for a request from another site and `415` without a JSON content
 type. What it does, and why, is in [Translation and assistant](#translation-and-assistant).
 
+### `POST /api/consent`
+
+Adds the details of a page view that was already counted, for a visitor who has
+just accepted the banner. See [Visits and consent](#visits-and-consent).
+
 ### `GET /api/whoami`
 
 `{ ip }` of whoever asks, never cached. The IP widget on the home page and the
@@ -208,7 +213,8 @@ sets `propstgonz-session` (HttpOnly, gone when the browser closes); otherwise it
 deletes it. Any element with `data-open-consent` opens the banner again. The
 banner text promises exactly the table above: change one, change the other.
 
-A request with `X-Translate: 1` (the second request for a translated page, and the warming of translations) is not counted.
+A request with `X-Translate: 1` (the second request for a translated page, and the
+requests that prepare translations in the background) is not counted.
 
 The page where somebody accepts was already counted without details. The id of
 that visit is in the page (`<meta name="visit">`, new on every navigation), so
@@ -373,32 +379,71 @@ the stored translations, the usage counts, and the panel's switches).
    or is more than four times as long plus 200 characters. It counts as missing.
    The script does not swap the page while the visitor types in a field or the
    assistant is answering.
+9. **Ahead of the click.** When a page is served translated to a browser (the
+   request has `sec-fetch-site`, which browsers send and most robots don't), the web
+   prepares in the background the pages that this one links to, for the next click.
+   `prepareLinked` in `src/lib/warm.ts` fetches each of them in the original
+   language from itself (loopback, `x-translate: 1`, cookie `propstgonz-lang=original`,
+   so it is not a visit), takes their texts, drops the repeated ones, and asks the
+   backend for the missing ones in chunks of 120, one chunk after another, so a
+   visitor waiting for a page never queues behind all of them. The requests use the
+   visitor's IP, so they count for that visitor's limit, and the quick model. What
+   the pages share (menu, header, footer, the assistant's interface) is asked once.
+   A `Map` in memory keeps each language and path for an hour (two minutes if
+   something was missing), and a change in the panel clears it.
+   Measured on the local copy, a site of 29 pages takes 10 calls per language, 31
+   page by page. With the real Gemini, a new language gets the home page in about
+   3 s, and the pages it links to 4 to 8 s later. A stored page takes about 20 ms.
 
 ### What is stored
 
-Collection `translations` in MongoDB (`src/translate.ts` in the backend; the expiry
-index is in `src/db.ts`).
+The translations are in MongoDB, in the backend: collection `translations`, one
+document per text and language. The logic is in `src/translate.ts` and the indexes in
+`src/db.ts`, both in the backend. The database is the one named in the backend's
+`DATABASE_URL`: `portfolio-web`, in production and in the local Docker setup.
 
-- **One document per text and language.** The `_id` is the language plus a SHA-256
-  of the prompt version, the language the text is written in, the text, and the
-  terms to keep that appear in it. The same text on another page, or for another
-  visitor, gives the same document. A new term to keep asks again only the texts
-  that contain it.
-- **States.** `pending` while it is being asked, `done` with the text, `failed`
-  with `retryAt`. A bad answer (missing or invalid after two rounds) counts as an
-  attempt. The next try waits 10 minutes, then 40, then 2 h 40, and at most one
-  day. A failure of the service itself (network, Google) gives `failed` with a retry
-  after 2 minutes, and does not count as an attempt.
+- **One document per text and language, not per page or visitor.** So a text shared
+  by several pages, such as the menu, exists once. The `_id` is the language, a colon
+  and a SHA-256 of the prompt `VERSION`, the language the text is written in, the
+  text, and the terms to keep that appear in it. A new term to keep asks again only
+  the texts that contain it.
+
+| Field | What it is |
+|---|---|
+| `_id` | `<lang>:<hash>`, as above |
+| `lang` | The language it is translated to |
+| `page` | Informative only: the page where the text was found the last time it was asked for |
+| `source` | The original text |
+| `text` | The translation; there only when `status` is `done` |
+| `status` | `pending` while it is being asked, then `done` or `failed` |
+| `attempts` | Answers that were not valid (missing or invalid after two rounds) |
+| `retryAt` | When a `failed` text may be asked again |
+| `at` | When the document last changed |
+| `usedAt` | When it was last asked for, and when it was read (at most once a day) |
+
+- **States and retries.** A bad answer counts as an attempt. The next try waits 10
+  minutes, then 40, then 2 h 40, and at most one day. A failure of the service itself
+  (network, Google) gives `failed` with a retry after 2 minutes, and does not count as
+  an attempt.
 - **Only changed texts are asked again.** Unchanged texts are found and reused.
-- **Expiry.** `usedAt` is set when a text is asked and, when it is read, at most
-  once a day. A MongoDB index removes a document 180 days after its `usedAt`, so
-  texts the site no longer has go away by themselves.
-- **Warming.** `src/lib/warm.ts` in the web. A minute after any change in the
-  panel, and every hour, and once when the web starts, it asks for every public page
-  and rig in each language of the panel's list, as a visitor's browser would. What
-  is stored costs nothing. A language stops after two pages that come back
-  untranslated, and all warming stops on a `429`. It runs only while translation is
-  on.
+- **Expiry.** A MongoDB index removes a document 180 days after its `usedAt`, so texts
+  the site no longer has go away by themselves.
+- **Warming.** `src/lib/warm.ts` in the web asks, for every public page and rig, in
+  each language of the panel's list, all at once. It runs a minute after the web
+  starts, a minute after a change in the panel, and every hour, and only while
+  translation is on. It uses the loopback address, so the careful model and no limit
+  per IP. A language stops at the first chunk that brings nothing (a limit, or Gemini
+  failing). What is already stored costs nothing.
+- **Browser.** No translation is kept in the browser. The only cookie involved is
+  `propstgonz-lang`, set only when the visitor picks a language by hand.
+- **Backups.** The collection is part of any `mongodump` of the database. Losing it only
+  costs translating again.
+- **Looking at them**, read-only, in `mongosh`:
+
+  ```js
+  db.translations.find({ lang: 'de' }, { source: 1, text: 1, status: 1, page: 1 })
+  ```
+
 - **Usage.** `aiUsage` keeps one document per day (Madrid time): requests, errors,
   tokens, and translation requests per language. The panel shows the last 30 days.
 
@@ -413,29 +458,40 @@ stop being used and go away after 180 days unused.
    the posts and the owner's notes each time. Nothing is copied to the web or kept,
    so a change in the panel is there at the next question. The text is always in the
    same order, so Google can reuse what it has already seen.
-2. **Structured answer.** The model must answer in JSON: `basis`, `answer` (Markdown)
-   and `refs` (up to four paths of the portfolio). The schema accepts only the four
-   `basis` values and only the paths in the list.
+2. **Structured answer.** The model must answer in JSON, with four fields in this
+   order: `language`, `basis`, `answer` (Markdown) and `refs` (up to four paths of the
+   portfolio). Because `basis` comes before the answer, the model decides whether the
+   question is outside the portfolio before it writes anything. The schema accepts
+   only the five `basis` values and only the paths in the list.
 3. **`basis`.** Shown under each answer, in the visitor's language: "from the
    portfolio" (`portfolio`), "portfolio facts plus an AI explanation" (`mixed`), "AI
    explanation, not from the portfolio" (`general`), "not documented in the
-   portfolio" (`unknown`). The prompt asks the model to set it honestly and to say
-   which part is general knowledge or a proposal. This lets the visitor tell the
-   owner's facts from an explanation.
-4. **Links.** A Markdown link is kept only if it goes to a page of the site, or to an
+   portfolio" (`unknown`). An `outside` answer has no label. The prompt asks the model
+   to set it honestly and to say which part is general knowledge or a proposal. This
+   lets the visitor tell the owner's facts from an explanation.
+4. **Scope.** Inside: the owner, this website, and the projects, machines, posts and
+   technologies of the portfolio, including comparisons with other things and
+   proposals for a project. Outside: everything else, and any task for the visitor:
+   writing or fixing code, scripts or commands, homework, sums, translations, recipes,
+   news, advice. A technology being in the portfolio does not make a task inside: a
+   request for a Python loop that prints the 7 times table is outside. An outside
+   answer is one sentence that says the assistant only talks about the portfolio, with
+   a link to something in it, and nothing else: no code, no hint. Code that is in the
+   portfolio can be quoted.
+5. **Links.** A Markdown link is kept only if it goes to a page of the site, or to an
    address already in the content (repositories, live sites, social networks, tools,
    links, `mailto`). Any other link is shown as its text. `refs` become small cards
    under the answer; a project and its documentation are one card. A card is
    translated only if its translation is already stored.
-5. **Streaming.** The backend sends the answer as NDJSON, in pieces. The web turns
+6. **Streaming.** The backend sends the answer as NDJSON, in pieces. The web turns
    them into server-sent events. It renders the Markdown block by block and sends
    only the blocks that changed, at most every 120 ms. The last event carries the
    basis, the cards and whether the answer was cut short.
-6. **Conversation.** Kept only in the browser's `sessionStorage`, so it ends with the
+7. **Conversation.** Kept only in the browser's `sessionStorage`, so it ends with the
    tab. The server stores nothing. Each question sends the last 12 messages, up to
    4000 characters each, within 64 KB. "New conversation" clears it. Stop keeps what
    has arrived.
-7. **Repeated first questions.** The first question of a conversation, with the same
+8. **Repeated first questions.** The first question of a conversation, with the same
    language, page and portfolio text, is answered from memory for 24 hours (up to
    100 answers). The same question is not asked to Google twice. A restart clears it.
 
@@ -497,6 +553,13 @@ Time:
 - The assistant stops after 60 seconds in the backend and 90 in the web. A
   translation call stops after 90 seconds. The page waits 120 seconds at most.
 
+Scope:
+
+- The assistant does not do the visitor's tasks (code, homework, sums, translations).
+  This is the prompt's job, not the code's: the model sets `basis` to `outside` before
+  it writes, and then the answer is one sentence with a link. Nothing in the code
+  checks that the model followed it.
+
 Prompt injection:
 
 - What visitors write never goes into the instructions. Questions and earlier
@@ -540,6 +603,7 @@ What is not stored or logged:
 | Assistant: the answer is cut by the token limit | The answer, and "The answer was cut short. Ask to continue." |
 | Assistant: the connection drops in the middle of an answer | The partial answer is removed, and the message above appears with a retry button |
 | Assistant: the visitor presses Stop | What had arrived stays |
+| Assistant: a question outside the portfolio (`outside`) | One sentence that the assistant only talks about the portfolio, with a link to something in it, and no label |
 
 ### Maintenance
 
@@ -565,8 +629,9 @@ What is not stored or logged:
   `GEMINI_URL=http://localhost:8787`. A text or question containing `!401`, `!429`,
   `!500`, `!cut`, `!error`, `!broken`, `!slow` or `!truncated` makes the fake fail that
   way.
-- **Tests.** `pnpm test` in the web covers the localisation, the languages and the
-  chat. `npm test` in the backend needs its test database.
+- **Tests.** `pnpm test` in the web runs every `*.test.ts` file (rendering, thumbnails,
+  upload, LAN check, visits, sitemap, localisation, languages, chat). `npm test` in the
+  backend needs `TEST_DATABASE_URL` (see its README).
 
 ## Frontend design system
 
@@ -591,16 +656,15 @@ its tokens and classes rather than arbitrary values.
 - **Section headers.** `SectionHeader.astro` is an `h2` by default and `as="h1"`
   for the title of the right column, so every page has exactly one `h1`.
 - **Accessibility baseline.** One global `:focus-visible` outline, a skip
-  link to `#view`, the content (the right column; the error pages' `<main>`), and a
-  `prefers-reduced-motion` block that disables animations and view
-  transitions; the typewriter then shows a static line and the avatar video
-  never loads.
+  link to the content (`#view`, or `#hello` on the home page), the content (the
+  right column; the error pages' `<main>`), and a `prefers-reduced-motion` block
+  that disables animations and view transitions; the typewriter then shows a static
+  line and the avatar video never loads.
 - **Shared cookie names.** `src/lib/consent.ts`, used by the banner and the
   middleware. `src/styles/panel.css` holds what only the panel uses.
-- **Build date.** The footer's "last rebuild" used to evaluate `new Date()`
-  on every SSR request, so it always showed today. It is now injected once
-  at build time through Vite `define` (`import.meta.env.BUILD_DATE` in
-  `astro.config.mjs`).
+- **Build date.** The footer's "last rebuild" is injected once at build time through
+  Vite `define` (`import.meta.env.BUILD_DATE` in `astro.config.mjs`). Evaluated on
+  each request, it would always show today.
 - **Social icons.** The SVG is only a CSS mask; the colour comes from the
   button, so a new icon matches the others.
 - **Assets.** Images in `public/` are served as WebP/PNG/JPG sized for their
@@ -616,6 +680,7 @@ See `.env.example` for the full list. Summary:
 |---|---|---|
 | `API_URL`, `API_KEY` | `src/lib/backend.ts` | Yes — Docker sets `API_URL`; the key must match the backend's |
 | `LAN_NETWORKS` | Who may open `/panel`, and which visits count as LAN. Comma separated, such as `192.168.0.0/16,10.0.0.0/8`. Do not include Docker's own network | No — empty or with a mistake, nobody can open the panel |
+| `PORT` | `src/lib/warm.ts`: the port of the loopback requests that prepare translations | No — 4321 (the Dockerfile sets it) |
 
 ## Docker & the pnpm `onlyBuiltDependencies` fix
 
@@ -683,157 +748,31 @@ the deploy is.
 
 `/` answers 500 while the backend is down, so deploy the backend first.
 
-## Bugs found and fixed after the first production deploy
+## Lessons from production
 
-History: some routes and files named here no longer exist.
+These still explain the code. Each one is in the code today; the bugs found after the
+first deploy that no longer apply are in the git history.
 
-These were found by actually cloning and reading
-[propstgonz-portfolio-backend](https://github.com/propstgonz/propstgonz-portfolio-backend)
-and comparing against real Jenkins deploy logs, rather than assumed —
-kept here so the reasoning isn't lost the next time something looks
-similar.
-
-- **The blog silently never worked.** `getPosts()` assumed
-  the posts endpoint returned a bare JSON array. The real backend wraps
-  it in `{ status, data, timestamp }`, so `Array.isArray(body)` was always
-  `false` and every post silently vanished. Fixed by unwrapping `.data`.
-- **Post content fetches were always rejected.** The origin-check
-  (SSRF guard) required a post's `url` to share the posts endpoint's own
-  origin. In the real deployment, post content is served from a separate
-  nginx "bucket" service on a different host entirely. Fixed with the
-  configurable allow-list of content origins.
-- **The click counter incremented by 2 per click** (and the contact form
-  could double-submit on a fresh page load). `astro:page-load` fires on
-  the *initial* page load too (since Astro 5.4.2), not just subsequent
-  navigations — every affected component was calling `setup()` immediately
-  **and** registering it as a listener for that same event, double-binding
-  every handler the first time a page was opened. Fixed by relying solely
-  on the `astro:page-load` listener everywhere.
-- **Jenkins deploys failed at the health check stage.** `docker-compose.yml`
-  never published port 4321 to the host, so `curl localhost:4321` from the
-  Jenkins agent had nothing to connect to even though the container was
-  healthy. Fixed by adding a `ports:` mapping.
-- **Wrong Docker network name(s).** An earlier version of this file used
-  `proxy` + `internal` as two separate external networks, guessed from a
-  stale copy of the original `docker-compose.yml`. The actual host network
-  is a single `traefik-net`, confirmed by reading the real backend's own
-  `docker-compose.yml` (which only ever attaches to `traefik-net`).
-- **The whole site felt slow, not just the blog.** The homepage's blog
-  teaser used to fetch posts server-side (`await getPosts()`) as part of
-  rendering `/`, so *every* visit to the homepage — and every client-side
-  navigation back to it — waited on the blog backend, even though that
-  data isn't essential to the page. Combined with the two contract bugs
-  above (which made the fetch effectively pointless anyway), this was the
-  main cause of "everything hangs on first load" and "navigating feels
-  stuck." Fixed by moving that fetch to `/api/latest-posts`, called
-  client-side after the page has already rendered — see the route's own
-  section above.
-- **The click counter didn't persist.** It wrote to a JSON file at a
-  bind-mounted host path; if that path didn't exist yet, or had the wrong
-  owner/permissions after a redeploy, writes failed silently and the count
-  reset. This was first "fixed" by dropping server-side persistence
-  entirely and moving the count to `localStorage` — which worked, but
-  traded away the one thing that made it fun: a single shared number
-  going up for every visitor, not a private per-browser count. The actual
-  fix was to stop treating the host path as something that might or might
-  not exist: the Jenkins `Preflight` stage now runs `mkdir -p` on
-  `/media/raid/database/portfolio-counter` before every single deploy, so
-  the bind mount always has somewhere to write, and `/api/counter` (see
-  "Server routes" above) is back to being the source of truth.
-- **The visitor IP showed a loopback/container address in local dev.**
-  The IP widget used to resolve the visitor's IP server-side
-  (`/api/whoami`) from proxy headers Traefik sets in production
-  (`X-Forwarded-For`, `CF-Connecting-IP`, `X-Real-IP`), rejecting any
-  candidate in a private/loopback range before accepting it. That worked
-  correctly in production but, with no reverse proxy in front locally,
-  had nothing to fall back on except the raw socket address —
-  `127.0.0.1`/`::1`. Replaced with a direct client-side call to
-  `api.ipify.org` (see "Visitor IP widget" above), which reports the
-  browser's real public IP the same way in every environment, at the
-  cost of depending on a third-party service.
-- **Jenkins marked working deploys as failed.** The health check stage
-  used to call `error()` on a failed `curl`, failing the whole pipeline
-  even though `docker compose up` had already succeeded and the container
-  was running — "failure" there was really just "health check couldn't
-  confirm it yet," not "the deploy didn't happen." It's now informational
-  only: it retries for up to 30 seconds and logs the outcome (including
-  the container's recent logs on failure) but never fails the build by
-  itself. `Build` and `Deploy` failing for real still fails the pipeline,
-  as they should.
-- **The health check never once succeeded, even on healthy deploys.**
-  Every single attempt logged `HTTP 000` — curl's code for "couldn't
-  connect at all" — while the container logs in that same build showed
-  `@astrojs/node` had already started listening. Jenkins itself runs in
-  its own container (`/var/jenkins_home/...`), so `curl localhost:4321`
-  executed as a plain agent step was hitting the *Jenkins* container's
-  loopback interface, not the host's — the published port was never
-  reachable from there in the first place, regardless of how the deploy
-  went. This was silent because the stage is informational-only by
-  design (see above), so it just logged a warning on every build forever
-  instead of ever actually confirming anything. Fixed by running the
-  probe with `docker exec propstgonz-web wget ...` instead of curling
-  from the agent — see "Why crashed and slow to respond are handled
-  differently" above.
-- **The click counter didn't work on the deployed site at all.** Every
-  `POST /api/counter` returned `403 Cross-site POST form submissions are
-  forbidden` — Astro's built-in CSRF protection (`security.checkOrigin`,
-  on by default) treats a POST with no explicit non-form `Content-Type`
-  as a `<form>` submission and requires its `Origin` header to exactly
-  match the request's own computed origin. Behind Traefik, `@astrojs/node`
-  doesn't read `X-Forwarded-Proto`, so it always computes its own origin
-  as plain `http://...` even though Traefik terminates TLS and the
-  browser's real `Origin` is `https://propstgonz.baronette.es` — scheme
-  mismatch, request rejected, every time, for every visitor, regardless
-  of what `Origin` header the browser actually sent. Confirmed directly
-  against production: a bare POST failed, a POST with a matching `Origin`
-  header *still* failed, but a POST with `Content-Type: application/json`
-  succeeded immediately — that content type isn't something a plain HTML
-  `<form>` can send, so Astro's form-submission heuristic doesn't apply
-  the origin check to it at all. Fixed by having `ClickCounter.astro`
-  send that header (and an empty JSON body) instead of trying to get
-  Astro to trust the proxy's forwarded headers, which would have meant
-  either a global `security.checkOrigin: false` (weakening CSRF
-  protection for every route, not just this one) or configuring
-  `@astrojs/node` to trust `X-Forwarded-*`, which it doesn't currently
-  support doing.
-
-  **Superseded.** That per-caller workaround only ever covered the callers
-  that adopted it. The contact form still sent a real `FormData` object, so
-  `POST /api/sendMail` kept returning `403` for every visitor — the same
-  bug, still live, just somewhere nobody had looked. The fix now sits in
-  one place: `security.checkOrigin` is off in `astro.config.mjs`, and
-  `src/middleware.ts` performs the equivalent check against
-  `X-Forwarded-Proto` instead of the socket. CSRF protection is not
-  weakened — the middleware still rejects a cross-site `Origin`, a missing
-  `Origin`, and an `Origin` that disagrees with the `Host` (all three
-  verified returning `403`). Trusting `X-Forwarded-Proto` is sound here
-  because CSRF defends against browsers, and a browser cannot set that
-  header or forge `Origin`.
-
-- **The contact form never sent anything, for two independent reasons.**
-  The first was the CSRF `403` above, which blocked the request before
-  `nodemailer` ran at all. Behind it sat a second, separate bug: the route
-  read its SMTP settings as `import.meta.env.SMTP_HOST` and friends. Vite
-  substitutes `import.meta.env.KEY` *statically at build time*, and `.env`
-  is listed in `.dockerignore`, so the builder stage compiled with no
-  values at all and baked `undefined` into `dist/`. At runtime
-  `docker-compose`'s `env_file` populated the real `process.env`, but the
-  compiled code no longer read it. `createTransport` therefore always got
-  `host: undefined`. Every other module had already moved to `process.env`
-  (`counter.ts`, `metrics.ts`) or to the `env()` helper in `lib/api.ts` (now `lib/backend.ts`);
-  `sendMail.ts` was the one file that never got either. Fixed by exporting
-  `env()` and using it here too. `env()` now reads `process.env` *first*
-  and falls back to `import.meta.env`, rather than the other way round, so
-  runtime configuration always wins over anything that leaked into the
-  image at build time — the previous order let a value present on the build
-  machine permanently shadow the deployed one.
-
-- **`X-Forwarded-For` was read from the wrong end.** `resolveClientIp` took
-  the *first* entry of the chain, plus `CF-Connecting-IP` and `X-Real-IP`.
-  Traefik *appends* the address it actually saw, so everything to the left
-  of the last entry is supplied by the client and freely spoofable, and
-  neither of the other two headers is set by any proxy in this deployment —
-  they were pure user input. Any visitor could forge their IP, poisoning
-  the visitor metrics and growing `perIp` without bound. Fixed in the
-  shared helper (`src/lib/ip.ts`), which covers `/api/track`, `/api/whoami`
-  and the new rate limiter at once.
+- **`astro:page-load` also fires on the first load.** Since Astro 5.4.2 it runs for the
+  first page as well as for each navigation. Each interactive component therefore only
+  adds its listener, and nothing calls its setup directly, so no handler is bound twice
+  (`ClickCounter.astro`, `ContForm.astro`, `Chat.astro`).
+- **`env()` reads `process.env` first.** Vite replaces `import.meta.env.KEY` with its
+  value at build time, and the image is built without the `.env`, so compiled code would
+  keep `undefined`. `src/lib/backend.ts` reads the runtime value and falls back to
+  `import.meta.env` only when there is none.
+- **The client IP is the last entry of `X-Forwarded-For`.** Traefik appends the address
+  it sees, so the entries before it come from the client and can be forged.
+  `src/lib/ip.ts` takes the last one, and the socket address when there is none.
+- **`security.checkOrigin` is off.** Astro computes the origin from the socket: behind
+  Traefik that is `http`, while the browser sends `https`, so every form post was
+  refused with `403`. `src/middleware.ts` does the check instead, comparing `Origin`
+  with `X-Forwarded-Proto` and `Host` (`isSameOrigin` in `src/lib/session.ts`). It runs
+  on panel changes and on requests with a form or no content type; `/api/chat`, which takes
+  JSON, calls `isSameOrigin` itself.
+- **The health check runs inside the container.** Jenkins runs in its own container, so
+  `localhost:4321` on the agent is not the host's, and `docker-compose.yml` publishes no
+  port. The Jenkinsfile runs `docker exec propstgonz-web wget` instead.
+- **The `.env` lives outside the workspace.** Preflight copies it from
+  `/var/jenkins_home/envs/propstgonz-portfolio/.env`, so a wiped workspace does not lose
+  it, and the build stops early if it is missing.

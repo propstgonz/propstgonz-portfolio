@@ -99,23 +99,35 @@ async function post(path: string, body: unknown): Promise<void> {
 
 export interface Translation {
   lang: string;
-  page: string;
-  /** `lang`: the language the text is written in */
-  segments: { text: string; lang: string }[];
+  /** `lang`: the language the text is written in; `page`: where it is */
+  segments: { text: string; lang: string; page: string }[];
   /** Ask the AI for what is missing, and answer when it is done */
   wait?: boolean;
 }
 
-/** The stored translations of some texts; with `wait`, new ones too, which takes a while. */
-export async function translate(body: Translation, ip: string): Promise<{ status: number; texts?: (string | null)[] }> {
-  const res = await call('/translate', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-client-ip': ip },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(body.wait ? 120_000 : 3000),
-  });
-  if (!res.ok) return { status: res.status };
-  return { status: res.status, texts: ((await res.json()) as { texts: (string | null)[] }).texts };
+// the most the backend takes in one request
+const MAX_SEGMENTS = 400;
+
+/**
+ * The stored translations of some texts; with `wait`, new ones too, which takes a while.
+ * Without texts, the status is that of the request that failed.
+ */
+export async function translate(
+  { lang, segments, wait }: Translation,
+  ip: string,
+): Promise<{ status: number; texts?: (string | null)[] }> {
+  const texts: (string | null)[] = [];
+  for (let i = 0; i < segments.length; i += MAX_SEGMENTS) {
+    const res = await call('/translate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-client-ip': ip },
+      body: JSON.stringify({ lang, segments: segments.slice(i, i + MAX_SEGMENTS), wait }),
+      signal: AbortSignal.timeout(wait ? 120_000 : 3000),
+    });
+    if (!res.ok) return { status: res.status };
+    texts.push(...((await res.json()) as { texts: (string | null)[] }).texts);
+  }
+  return { status: 200, texts };
 }
 
 export const sendVisit = (visit: Visit) => post('/visits', visit);

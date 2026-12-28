@@ -59,6 +59,12 @@ export const pagePaths = (projects: Project[], posts: PostSummary[], rigs: Compu
   ...rigs.map((r) => `/rigs/${encodeURIComponent(r.id)}`),
 ];
 
+/** Those of `paths` that a page links to, in the order of its links */
+export function linkedPaths(html: string, paths: string[]): string[] {
+  const links = new Set([...html.matchAll(/\shref="([^"?#]+)/g)].map((match) => match[1]));
+  return [...links].filter((link) => paths.includes(link));
+}
+
 /** '2026-02-03' → '3 de febrero de 2026' */
 export const longDate = (date: string) =>
   new Date(date).toLocaleDateString('es-ES', { dateStyle: 'long', timeZone: 'UTC' });
