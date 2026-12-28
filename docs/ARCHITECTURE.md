@@ -548,8 +548,11 @@ daily budgets below are the ceiling: between 140 and 290 questions, some $0.70, 
 assistant (some $3.30 if the careful model answered them all), and some $4 for the
 translation.
 
-On the free plan nothing is paid, and the quotas are Google's: 20 requests a day to
-`gemini-helium`. When they run out the site behaves as in "When something fails".
+On the free plan nothing is paid, and the quotas are Google's and count requests, not
+tokens: 20 a day to `gemini-helium`, and 500 a day and 15 a minute to
+`gemini-3.5-flash-lite`. The translation, the assistant and any local copy with the same
+key share them. When they run out, until 09:00 in Madrid (10:00 for some weeks a year),
+the site behaves as in "When something fails".
 
 ### Limits and safety
 
