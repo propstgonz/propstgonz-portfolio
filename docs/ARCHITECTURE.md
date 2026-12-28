@@ -456,13 +456,27 @@ stop being used and go away after 180 days unused.
 1. **Context from the database, at every question.** `portfolio()` in the backend's
    `src/chat.ts` reads the content sections, the projects with their documentation,
    the posts and the owner's notes each time. Nothing is copied to the web or kept,
-   so a change in the panel is there at the next question. The text is always in the
-   same order, so Google can reuse what it has already seen.
-2. **Structured answer.** The model must answer in JSON, with four fields in this
-   order: `language`, `basis`, `answer` (Markdown) and `refs` (up to four paths of the
-   portfolio). Because `basis` comes before the answer, the model decides whether the
-   question is outside the portfolio before it writes anything. The schema accepts
-   only the five `basis` values and only the paths in the list.
+   so a change in the panel is there at the next question.
+   - **Always sent:** the sections, the card of each project, the head of each post and
+     the notes. They go first and in the same order, so Google can reuse what it has
+     already seen.
+   - **Only when needed:** the long texts, which are a project's documentation and the
+     body of a post. One goes when the visitor is on its page, or when a word of its name
+     (five letters or more) is in the visitor's messages. For the rest, the prompt has the
+     path and the section titles, or how the post starts, marked "not shown".
+   - **The model can ask.** Its answer has a field, `open`, for up to three texts it lacks.
+     The backend hangs up as soon as that list arrives and asks again with those texts,
+     once. The visitor has seen nothing yet, so it is only a longer wait, of about a second.
+2. **Structured answer.** The model must answer in JSON, with five fields in this
+   order: `language`, `open` (see above; not there the second time), `basis`, `answer`
+   (Markdown) and `refs` (up to four paths of the portfolio). Because `basis` comes
+   before the answer, the model decides whether the question is outside the portfolio
+   before it writes anything. The schema accepts only the five `basis` values and only
+   the paths in the list.
+   The thinking level is `minimal`. With `low` the model wrote some 400 more tokens per
+   answer that nobody sees and are paid as output, and the answers were no better. The
+   order to use the visitor's language goes next to the question: with it only in the
+   instructions, some answers came in the language of the portfolio.
 3. **`basis`.** Shown under each answer, in the visitor's language: "from the
    portfolio" (`portfolio`), "portfolio facts plus an AI explanation" (`mixed`), "AI
    explanation, not from the portfolio" (`general`), "not documented in the
@@ -518,19 +532,21 @@ To change them, set `GEMINI_TRANSLATE_MODEL` (the careful one) or `GEMINI_CHAT_M
 
 ### What it costs
 
-Measured in production on 2026-12-28, with that day's
+Measured on 2026-12-28, with that day's
 [prices](https://ai.google.dev/gemini-api/docs/pricing), before tax:
 
 | What | Tokens | Quick model | Careful model |
 |---|---|---|---|
-| A question to the assistant | 14,100 in, 500 out | $0.0055 | $0.025 |
+| A question answered with what is always sent | 6,800 in, 150 out | $0.0024 | $0.011 |
+| A question that needs a long text (two calls) | 14,000 in, 200 out | $0.0047 | $0.023 |
 | Translating 363 texts into Spanish | 14,500 in, 11,300 out | $0.03 | $0.11 |
 
-Almost all of a question is the portfolio itself, sent whole each time, so the price of a
-question grows with the content. That is the cost of having no search index to maintain.
-A stored translation costs nothing. The daily budgets below are the ceiling: about 136
-questions, some $0.75, for the assistant (some $3.40 if the careful model answered them
-all), and some $4 for the translation.
+Almost all of a question is the portfolio itself. Sending all of it each time took 15,000
+tokens in and 560 out, $0.0059; choosing the long texts keeps that from growing with every
+new project, without a search index to maintain. A stored translation costs nothing. The
+daily budgets below are the ceiling: between 140 and 290 questions, some $0.70, for the
+assistant (some $3.30 if the careful model answered them all), and some $4 for the
+translation.
 
 On the free plan nothing is paid, and the quotas are Google's: 20 requests a day to
 `gemini-helium`. When they run out the site behaves as in "When something fails".
