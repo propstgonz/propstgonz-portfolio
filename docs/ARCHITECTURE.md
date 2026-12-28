@@ -516,6 +516,25 @@ stops calls to Google for both features for 10 minutes.
 To change them, set `GEMINI_TRANSLATE_MODEL` (the careful one) or `GEMINI_CHAT_MODEL`
 (the quick one) in the backend's environment.
 
+### What it costs
+
+Measured in production on 2026-12-28, with that day's
+[prices](https://ai.google.dev/gemini-api/docs/pricing), before tax:
+
+| What | Tokens | Quick model | Careful model |
+|---|---|---|---|
+| A question to the assistant | 14,100 in, 500 out | $0.0055 | $0.025 |
+| Translating 363 texts into Spanish | 14,500 in, 11,300 out | $0.03 | $0.11 |
+
+Almost all of a question is the portfolio itself, sent whole each time, so the price of a
+question grows with the content. That is the cost of having no search index to maintain.
+A stored translation costs nothing. The daily budgets below are the ceiling: about 136
+questions, some $0.75, for the assistant (some $3.40 if the careful model answered them
+all), and some $4 for the translation.
+
+On the free plan nothing is paid, and the quotas are Google's: 20 requests a day to
+`gemini-helium`. When they run out the site behaves as in "When something fails".
+
 ### Limits and safety
 
 Sizes:
@@ -579,7 +598,11 @@ What is not stored or logged:
 
 - Conversations are not stored on the server and not logged. They exist only in the
   browser's session storage.
-- Gemini is asked with `store: false`, so Google does not keep the conversation.
+- Gemini is asked with `store: false`, so Google does not save the conversation as one that
+  can be continued. Its [terms](https://ai.google.dev/gemini-api/terms) still let it log
+  prompts and answers for a limited time, only to detect abuse. For an owner in the European
+  Economic Area that also holds for the free quota; elsewhere, Google uses what goes through
+  the free quota to improve its products.
 - The logs never carry the conversation. Errors from Google are logged with their
   status and message, with the key removed and cut to 300 characters. Other errors
   in the assistant are logged by name only.

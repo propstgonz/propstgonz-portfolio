@@ -242,5 +242,5 @@ Section **IA** of `/panel`:
 To keep one element out of the translation, write `translate="no"` on it in the
 markup.
 
-How it works, the limits and what is stored are in
+How it works, what it costs, the limits and what is stored are in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#translation-and-assistant).
