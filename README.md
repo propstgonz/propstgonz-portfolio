@@ -25,7 +25,7 @@ as any other.
 | `/links` | Sites I like, grouped by category |
 | `/changelog` | What changed on the site |
 | `/sitemap.xml` | Every public page, for search engines |
-| `/panel` | Private panel, in Spanish, only from the LAN: edit the site and read the contact messages |
+| `/panel` | Private panel, in Spanish, only from the LAN: edit the site, read the contact messages and the visit reports |
 | `/api/chat` | Not a page: the questions of the assistant (`POST`), answered as a stream. See [Translation and assistant](#translation-and-assistant-ai) |
 
 ## Tech stack
@@ -141,13 +141,16 @@ else gets the normal 404). The user is created on the server, in the backend:
 `docker exec -it propstgonz-backend node src/create-user.ts <name>`.
 
 There you edit the content, the projects and the blog, upload images, and read,
-download and delete the messages of the contact form.
+download and delete the messages of the contact form. **Reportes** has the visits
+of each week, the one in course included, and opens the same report that goes by
+mail.
 
 ## Visits
 
 Every page view is counted on the server and stored by the backend: IP, date and
 page. If the visitor accepted in the banner, also where they came from, browser,
-system and a temporary session id. The backend emails a weekly summary.
+system and a temporary session id. The backend emails a weekly summary on
+Mondays from 08:00 (Madrid), and the panel shows it too.
 
 This service shares the `traefik-net` Docker network with
 [propstgonz-portfolio-backend](https://github.com/propstgonz/propstgonz-portfolio-backend)

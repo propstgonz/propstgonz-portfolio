@@ -169,6 +169,7 @@ One page (`src/pages/panel.astro`) drawn in the browser by
 | `fields.ts` | Draws forms from `GET /admin/schema`: a new field in the backend needs nothing here |
 | `views.ts` | Content sections, posts and projects |
 | `messages.ts` | Contact messages |
+| `reports.ts` | Visits of each week, and the report of the ones that keep their visits |
 | `editor.ts`, `dom.ts` | The save bar; small helpers |
 
 Server side:

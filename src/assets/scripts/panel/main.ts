@@ -3,6 +3,7 @@ import { api, logIn } from './api';
 import { ask, h } from './dom';
 import { isDirty, leave, trySave } from './editor';
 import { messagesView, unreadCount } from './messages';
+import { reportsView } from './reports';
 import { itemsView, itemView, sectionView, type Kind, type Section } from './views';
 
 const view = document.getElementById('view')!;
@@ -20,6 +21,7 @@ let renders = 0;
 
 function screen(page: string, rest: string) {
   if (page === 'mensajes') return messagesView(rest, showUnread);
+  if (page === 'reportes') return reportsView(rest);
   const kind = KINDS[page];
   if (kind) {
     return rest
@@ -56,6 +58,7 @@ async function start() {
   const sections = Object.keys(schema).filter((name) => !Object.values(KINDS).includes(name as Kind));
   menu.replaceChildren(
     link('mensajes', 'Mensajes', unread),
+    link('reportes', 'Reportes'),
     ...Object.entries(KINDS).map(([hash, kind]) => link(hash, schema[kind].label)),
     ...sections.map((name) => link(name, schema[name].label)),
   );
