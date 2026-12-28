@@ -1,5 +1,5 @@
 // Projects and posts as the columns and the lists show them
-import type { PostSummary, Project } from '../types/content';
+import type { Computer, PostSummary, Project } from '../types/content';
 import { thumbSrc } from './thumbs.ts';
 
 export interface Item {
@@ -10,12 +10,17 @@ export interface Item {
   image?: string;
   /** Number of things inside a folder */
   count?: number;
+  /** The label is a name: never translated */
+  name?: boolean;
+  /** Language of the label and the summary, if not the site's */
+  lang?: string;
 }
 
 export const projectItems = (projects: Project[]): Item[] =>
   projects.map((p) => ({
     id: p.slug,
     label: p.name,
+    name: true,
     summary: p.tagline,
     href: `/projects/${p.slug}`,
     image: p.image && thumbSrc(p.slug, p.image, 'project'),
@@ -25,6 +30,7 @@ export const postItems = (posts: PostSummary[]): Item[] =>
   posts.map((p) => ({
     id: p.slug,
     label: p.title,
+    lang: 'es',
     summary: p.description,
     href: `/posts/${p.slug}`,
     image: p.image?.url && thumbSrc(p.slug, p.image.url, 'post'),
@@ -45,6 +51,12 @@ export const sitemapPaths = (projects: Project[], posts: PostSummary[]) => [
     return p.hasDoc ? [card, `${card}/docs`] : [card];
   }),
   ...posts.map((p) => `/posts/${encodeURIComponent(p.slug)}`),
+];
+
+/** The public pages and those of the rigs, which the sitemap leaves out */
+export const pagePaths = (projects: Project[], posts: PostSummary[], rigs: Computer[]) => [
+  ...sitemapPaths(projects, posts),
+  ...rigs.map((r) => `/rigs/${encodeURIComponent(r.id)}`),
 ];
 
 /** '2026-02-03' → '3 de febrero de 2026' */

@@ -2,14 +2,16 @@ export function isPanelRoute(routePattern: string): boolean {
   return /^\/(api\/)?panel(\/|$)/.test(routePattern);
 }
 
-/** A page served to a visitor: not the panel, not an error, not a preload. */
+/** A page served to a visitor: not the panel, not an error, not a preload, not the
+ * translation of the page already on screen. */
 export function isPageView(request: Request, response: Response, routePattern: string): boolean {
   return (
     request.method === 'GET' &&
     response.status === 200 &&
     (response.headers.get('content-type') ?? '').startsWith('text/html') &&
     !isPanelRoute(routePattern) &&
-    !request.headers.get('sec-purpose')?.includes('prefetch')
+    !request.headers.get('sec-purpose')?.includes('prefetch') &&
+    request.headers.get('x-translate') !== '1'
   );
 }
 

@@ -42,6 +42,7 @@ export function bodyRefusal(request: Request, limit: number): 411 | 413 | undefi
  */
 export function bodyLimit(routePattern: string, path = ''): [number, string] | undefined {
   if (routePattern === '/api/contact') return [64 * KB, 'Missing or invalid fields'];
+  if (routePattern === '/api/chat') return [64 * KB, 'invalid'];
   if (routePattern === '/api/contact/[id]/file') return [4 * MB, 'Invalid chunk'];
   if (!isPanelRoute(routePattern)) return;
   if (path === 'upload') return [10 * MB, 'La imagen supera los 10 MB'];

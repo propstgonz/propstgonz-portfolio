@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { call, clearCache } from '../../../lib/backend';
 import { resolveClientIp } from '../../../lib/ip';
 import { json, PANEL_COOKIE, passOn, pick } from '../../../lib/proxy';
+import { warmSoon } from '../../../lib/warm';
 
 // /api/panel/<path> is /admin/<path> in the backend, with the session kept in a cookie
 const COOKIE = { path: '/', secure: true, httpOnly: true, sameSite: 'strict' } as const;
@@ -43,8 +44,11 @@ export const ALL: APIRoute = async ({ params, request, cookies, clientAddress })
       // a 3 GB download takes as long as it takes: it ends if the browser gives up
       path.endsWith('/file') ? request.signal : AbortSignal.timeout(60_000),
     );
-    // show the change on the site at once
-    if (request.method !== 'GET' && res.ok) clearCache();
+    // show the change on the site at once, and translate it before anyone asks
+    if (request.method !== 'GET' && res.ok) {
+      clearCache();
+      warmSoon();
+    }
     return res;
   } catch (err) {
     console.error('[panel]', path, err);

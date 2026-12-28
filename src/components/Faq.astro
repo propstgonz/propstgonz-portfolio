@@ -4,7 +4,7 @@ import { renderInline } from '../lib/render';
 
 const { faq } = await getContent();
 ---
-<div class="faq">
+<div class="faq" data-t-unknown="unknown">
   {faq.map(entry => (
     <details>
       <summary>

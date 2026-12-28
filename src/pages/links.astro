@@ -18,7 +18,7 @@ const categories = site.content.links.filter(c => c.items.length > 0);
         {category.items.map(item => (
           <li>
             <a href={item.href} target="_blank" rel="noopener noreferrer">
-              <b>{item.label}</b>
+              <b translate="no">{item.label}</b>
               {item.description && <span>{item.description}</span>}
             </a>
           </li>

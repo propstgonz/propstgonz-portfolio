@@ -15,6 +15,7 @@ test('only pages served to a visitor are counted', () => {
   assert.ok(!isPageView(get(), Response.json({}), '/api/counter'));
   assert.ok(!isPageView(get(), html(), '/panel'));
   assert.ok(!isPageView(get({ 'sec-purpose': 'prefetch;prerender' }), html(), '/blog'));
+  assert.ok(!isPageView(get({ 'x-translate': '1' }), html(), '/blog'));
 });
 
 test('panel routes', () => {

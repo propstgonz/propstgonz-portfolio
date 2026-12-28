@@ -6,7 +6,7 @@ interface Props {
 const { crumbs } = Astro.props;
 ---
 <nav aria-label="Path">
-  <ol class="path">
+  <ol class="path" translate="no">
     {crumbs.map((crumb, i) => (
       <li>
         {i === crumbs.length - 1

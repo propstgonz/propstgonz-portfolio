@@ -25,15 +25,18 @@ interface Props {
   contents?: { id: string; title: string }[];
   siblings?: { prev?: { href: string; label: string }; next?: { href: string; label: string } };
   lang?: string;
+  /** "name" and the siblings are names of projects: never translated */
+  named?: boolean;
 }
 
-const { site, title, description, image, type, locale, schema, crumbs, up, name, lead, cover, contents = [], siblings, lang } = Astro.props;
+const { site, title, description, image, type, locale, schema, crumbs, up, name, lead, cover, contents = [], siblings, lang, named } = Astro.props;
 const indexed = contents.length > 1;
+const keep = named ? 'no' : undefined;
 const text = lang === 'es'
   ? { contents: 'Contenido', more: 'Más entradas', prev: 'Anterior', next: 'Siguiente' }
   : { contents: 'Contents', more: 'More projects', prev: 'Previous', next: 'Next' };
 ---
-<Layout title={title} description={description} image={image} type={type} locale={locale} schema={schema}>
+<Layout title={title} description={description} image={image} type={type} locale={locale} schema={schema} lang={lang}>
   <div class="page">
     <header class="bar">
       <div transition:persist transition:name="avatar">
@@ -42,9 +45,10 @@ const text = lang === 'es'
       <Path crumbs={crumbs} />
     </header>
 
-    <main id="main" class="document" data-up={up} lang={lang}>
+    {/* data-written stays when a translation changes lang */}
+    <main id="main" class="document" data-up={up} lang={lang} data-written={lang} data-t-copied="Copied" data-t-failed="Failed">
       <header class="intro">
-        <h1><DotBreaks text={name} /></h1>
+        <h1 translate={keep}><DotBreaks text={name} /></h1>
         {lead && <p class="lead">{lead}</p>}
         <slot name="facts" />
       </header>
@@ -69,8 +73,8 @@ const text = lang === 'es'
 
       {siblings && (
         <nav class="siblings" aria-label={text.more}>
-          {siblings.prev && <a href={siblings.prev.href}><span>{text.prev}</span><b>{siblings.prev.label}</b></a>}
-          {siblings.next && <a class="next" href={siblings.next.href}><span>{text.next}</span><b>{siblings.next.label}</b></a>}
+          {siblings.prev && <a href={siblings.prev.href}><span>{text.prev}</span><b translate={keep}>{siblings.prev.label}</b></a>}
+          {siblings.next && <a class="next" href={siblings.next.href}><span>{text.next}</span><b translate={keep}>{siblings.next.label}</b></a>}
         </nav>
       )}
     </main>
@@ -107,12 +111,15 @@ const text = lang === 'es'
   document.addEventListener('click', async (e) => {
     const button = (e.target as Element).closest('[data-copy]');
     if (!button) return;
+    // the words come from the page, already in its language. The panel's preview has none
+    const texts = button.closest<HTMLElement>('[data-t-copied]')?.dataset;
+    const label = ((button as HTMLElement).dataset.label ??= button.textContent!);
     try {
       await navigator.clipboard.writeText(button.closest('.code')!.querySelector('pre')!.textContent!);
-      button.textContent = 'Copied';
+      button.textContent = texts?.tCopied ?? 'Copied';
     } catch {
-      button.textContent = 'Failed';
+      button.textContent = texts?.tFailed ?? 'Failed';
     }
-    setTimeout(() => (button.textContent = 'Copy'), 1500);
+    setTimeout(() => (button.textContent = label), 1500);
   });
 </script>

@@ -33,7 +33,7 @@ const { content, projects, posts } = site;
 
 const folders: Record<string, Item[]> = {
   projects: projectItems(projects),
-  rigs: content.rigs.map(r => ({ id: r.id, label: r.id, href: `/rigs/${r.id}` })),
+  rigs: content.rigs.map(r => ({ id: r.id, label: r.id, name: true, href: `/rigs/${r.id}` })),
   blog: postItems(posts ?? []),
 };
 const folder = folders[section];

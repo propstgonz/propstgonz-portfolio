@@ -132,11 +132,19 @@ memory; it checks everything, limits messages per IP and sends the notice email.
 
 `src/middleware.ts` refuses a body by its headers, before anything reads it:
 `413` if it is longer than what the route reads (`bodyLimit` in
-`src/lib/session.ts`, the same limits as the backend), `411` if it comes without
-`Content-Length` (chunked). The answer closes the connection, so the rest of the
-body is not taken in. Limits: the contact message 64 KB, a piece of the
-attachment 4 MB, the panel 10 MB for `upload`, 100 KB for `login` and 1 MB for
-the rest; `/api/consent` takes 4 KB.
+`src/lib/session.ts`, the same limits as the backend except `/api/chat`), `411` if
+it comes without `Content-Length` (chunked). The answer closes the connection, so
+the rest of the body is not taken in. Limits: the contact message 64 KB, the
+assistant's question 64 KB on `/api/chat` (the backend's `/chat` takes 256 KB, so
+this one applies), a piece of the attachment 4 MB, the panel 10 MB for `upload`,
+100 KB for `login` and 1 MB for the rest; `/api/consent` takes 4 KB.
+
+### `POST /api/chat`
+
+The questions of the assistant. The body is JSON (`messages`, `lang`, `page`), and
+the answer is a stream of server-sent events. It answers `404` while the assistant
+is off, `403` for a request from another site and `415` without a JSON content
+type. What it does, and why, is in [Translation and assistant](#translation-and-assistant).
 
 ### `GET /api/whoami`
 
@@ -200,6 +208,8 @@ sets `propstgonz-session` (HttpOnly, gone when the browser closes); otherwise it
 deletes it. Any element with `data-open-consent` opens the banner again. The
 banner text promises exactly the table above: change one, change the other.
 
+A request with `X-Translate: 1` (the second request for a translated page, and the warming of translations) is not counted.
+
 The page where somebody accepts was already counted without details. The id of
 that visit is in the page (`<meta name="visit">`, new on every navigation), so
 on Accept the banner calls `POST /api/consent` with `{ visit, referrer }`,
@@ -227,6 +237,7 @@ reached over the internal Docker network (`API_URL`). Every request carries
 | `POST /contact`, `PUT /contact/:id/file` | `/api/contact` |
 | `POST /visits` | the middleware |
 | `POST /visits/consent` | `/api/consent` |
+| `POST /translate`, `POST /chat` | the middleware (page translation), `/api/chat` |
 | `POST /login`, `/admin/*` | the panel |
 
 ### Cache and failures
@@ -295,6 +306,267 @@ link keeps seeing the same banner.
 
 The columns are named after what they hold (`transition:name="c-projects"`),
 so entering a folder slides the middle column to the left.
+
+## Translation and assistant
+
+Two features use Google Gemini: the translation of the pages and the assistant
+(a chat about the portfolio). Both are switched on by a key in the backend and
+off in the panel. Without a key they do not show at all, and the site works as
+before.
+
+### Who does what
+
+```
+browser ──► web (this repo) ──► backend (propstgonz-backend) ──► Gemini (Google)
+            /api/chat           /translate, /chat                two models
+            page translation    store, limits, usage counts
+```
+
+The browser only talks to the web. The web talks to the backend with the shared
+key, as it does for everything else. Only the backend calls Google, with
+`GEMINI_API_KEY`, which is set only in the backend's environment. The key is kept
+out of the web for two reasons: the web is the part that faces the visitors, and
+the backend already holds what the features need (the database for the assistant,
+the stored translations, the usage counts, and the panel's switches).
+
+### Translating a page
+
+1. **Language.** `src/lib/languages.ts`. The picker in the footer sets the cookie
+   `propstgonz-lang`. The value `original` means no translation, even when the
+   browser asks for another language. Without a cookie, the first language of
+   `Accept-Language` that is a real language is used. There is no list of
+   languages in the code: any tag that `Intl` knows works. `zh` and `pt` are split
+   into the variants that matter (`zh-Hans`, `zh-Hant`, `pt-BR`, `pt-PT`); `pt`
+   alone is Brazilian.
+2. **Cutting the page.** `src/lib/localize.ts` reads the finished HTML with
+   `htmlparser2`. A run of text with its inline tags (links, bold words) is one
+   segment, with its exact start and end in the HTML. Some attributes are segments
+   too: `alt`, `title`, `aria-label`, `placeholder`, `data-t-*`, and the
+   description and social `<meta>` tags. Only text that is not already in the
+   target language is taken. The language of a text is the `lang` of its nearest
+   element, English when there is none.
+3. **Tags.** Inline tags go to the model as numbers: `<1>a link</1>`. The model may
+   move them, but must keep each one. Code-like elements go as `<x3>docker ps</x3>`
+   and their content is copied back untouched.
+4. **Never translated.** `code`, `pre`, `kbd`, `samp` and `var`; anything with
+   `translate="no"`; `script`, `style` and `svg`, which includes the JSON-LD data.
+   Addresses are not touched: only the text of a link, and `alt` and `title`, are
+   translated. Names of people and projects are kept by the prompt, and the list of
+   terms in the panel is checked by the code. A right-to-left language gets
+   `dir="rtl"` on `<html>`.
+5. **First visit.** The web asks the backend for what is stored, without waiting.
+   Missing texts come back as `null`. The page is sent in the original language, with
+   `data-untranslated="<lang>"` on `<html>`, so the visitor is not kept waiting.
+6. **Second request.** `src/assets/scripts/language.ts` asks for the same address
+   again with the header `X-Translate: 1`. This time the backend may ask Gemini for
+   the missing texts, and the web waits up to 120 seconds. This request is not
+   counted as a visit.
+7. **The answer.** Everything ready: `200`, and the script puts the translated page
+   in place, without loading it again. Not ready in time, or an error: `204`, and
+   the page stays in the original language. Over the limit: `429`. The picker goes
+   back to the previous choice and says "can't translate right now" for four seconds.
+   A visitor who picked the language sees that message; a visitor who only arrived
+   does not.
+8. **All or nothing.** A page is put in place only when every text is there and
+   valid. Otherwise the original stays, so a page is never half in one language.
+   The backend rejects a translation that changes the tags, drops a term to keep,
+   or is more than four times as long plus 200 characters. It counts as missing.
+   The script does not swap the page while the visitor types in a field or the
+   assistant is answering.
+
+### What is stored
+
+Collection `translations` in MongoDB (`src/translate.ts` in the backend; the expiry
+index is in `src/db.ts`).
+
+- **One document per text and language.** The `_id` is the language plus a SHA-256
+  of the prompt version, the language the text is written in, the text, and the
+  terms to keep that appear in it. The same text on another page, or for another
+  visitor, gives the same document. A new term to keep asks again only the texts
+  that contain it.
+- **States.** `pending` while it is being asked, `done` with the text, `failed`
+  with `retryAt`. A bad answer (missing or invalid after two rounds) counts as an
+  attempt. The next try waits 10 minutes, then 40, then 2 h 40, and at most one
+  day. A failure of the service itself (network, Google) gives `failed` with a retry
+  after 2 minutes, and does not count as an attempt.
+- **Only changed texts are asked again.** Unchanged texts are found and reused.
+- **Expiry.** `usedAt` is set when a text is asked and, when it is read, at most
+  once a day. A MongoDB index removes a document 180 days after its `usedAt`, so
+  texts the site no longer has go away by themselves.
+- **Warming.** `src/lib/warm.ts` in the web. A minute after any change in the
+  panel, and every hour, and once when the web starts, it asks for every public page
+  and rig in each language of the panel's list, as a visitor's browser would. What
+  is stored costs nothing. A language stops after two pages that come back
+  untranslated, and all warming stops on a `429`. It runs only while translation is
+  on.
+- **Usage.** `aiUsage` keeps one document per day (Madrid time): requests, errors,
+  tokens, and translation requests per language. The panel shows the last 30 days.
+
+To translate everything again, for instance after a change of prompt, bump
+`VERSION` in `propstgonz-backend/src/translate.ts` (it is `1` now). The old texts
+stop being used and go away after 180 days unused.
+
+### The assistant
+
+1. **Context from the database, at every question.** `portfolio()` in the backend's
+   `src/chat.ts` reads the content sections, the projects with their documentation,
+   the posts and the owner's notes each time. Nothing is copied to the web or kept,
+   so a change in the panel is there at the next question. The text is always in the
+   same order, so Google can reuse what it has already seen.
+2. **Structured answer.** The model must answer in JSON: `basis`, `answer` (Markdown)
+   and `refs` (up to four paths of the portfolio). The schema accepts only the four
+   `basis` values and only the paths in the list.
+3. **`basis`.** Shown under each answer, in the visitor's language: "from the
+   portfolio" (`portfolio`), "portfolio facts plus an AI explanation" (`mixed`), "AI
+   explanation, not from the portfolio" (`general`), "not documented in the
+   portfolio" (`unknown`). The prompt asks the model to set it honestly and to say
+   which part is general knowledge or a proposal. This lets the visitor tell the
+   owner's facts from an explanation.
+4. **Links.** A Markdown link is kept only if it goes to a page of the site, or to an
+   address already in the content (repositories, live sites, social networks, tools,
+   links, `mailto`). Any other link is shown as its text. `refs` become small cards
+   under the answer; a project and its documentation are one card. A card is
+   translated only if its translation is already stored.
+5. **Streaming.** The backend sends the answer as NDJSON, in pieces. The web turns
+   them into server-sent events. It renders the Markdown block by block and sends
+   only the blocks that changed, at most every 120 ms. The last event carries the
+   basis, the cards and whether the answer was cut short.
+6. **Conversation.** Kept only in the browser's `sessionStorage`, so it ends with the
+   tab. The server stores nothing. Each question sends the last 12 messages, up to
+   4000 characters each, within 64 KB. "New conversation" clears it. Stop keeps what
+   has arrived.
+7. **Repeated first questions.** The first question of a conversation, with the same
+   language, page and portfolio text, is answered from memory for 24 hours (up to
+   100 answers). The same question is not asked to Google twice. A restart clears it.
+
+### Models, and why
+
+| What for | Model | Why |
+|---|---|---|
+| Translating in advance (warming) | `gemini-helium` | Nobody waits, and each text is asked once and then kept: quality matters more than speed. |
+| Translating while a visitor waits | `gemini-3.5-flash-lite` | A page takes 1 to 6 seconds. With `gemini-helium`, 20 to 90 when Google is busy. |
+| Assistant | `gemini-3.5-flash-lite` | The visitor waits for it, and it is paid for at every question. |
+
+So a language in the panel's list gets the better translation, and any other one gets
+a quick one the first time somebody reads it.
+
+When one model answers `429` (over its limit) or `503` (overloaded), it rests for
+the time Google gives in `Retry-After` (if it gives none, a minute for `429` and 15 seconds for `503`).
+Meanwhile the other model does the work. A failure that can be retried is tried once
+more, with the other model first (the assistant only if it has not shown anything
+yet). A `401`, `402` or `403` (wrong key, no billing)
+stops calls to Google for both features for 10 minutes.
+
+To change them, set `GEMINI_TRANSLATE_MODEL` (the careful one) or `GEMINI_CHAT_MODEL`
+(the quick one) in the backend's environment.
+
+### Limits and safety
+
+Sizes:
+
+- `/api/chat` in the web: a body of 64 KB, refused before it is read. The backend
+  takes 256 KB on `/chat` and 1 MB on `/translate`.
+- A question: 1000 characters. Each question sends at most 12 messages, the question
+  and the earlier ones, of 4000 characters each.
+- A translation request: at most 400 texts of 8000 characters. The batches sent to
+  Gemini hold 40 texts or 6000 characters.
+- An answer: at most 4096 tokens for the assistant, 16384 for a translation batch.
+
+Per visitor (per IP; an IPv6 address counts as its `/64` network):
+
+- Assistant: 12 questions every 10 minutes, and 60 a day. Cached answers count too.
+- Translation: 30 requests every 10 minutes that have to wait for Gemini. Requests
+  that only read what is stored are not counted. The web's own warming is never
+  limited.
+
+At the same time:
+
+- One answer at a time per visitor. A second question gets `busy`.
+- At most four answers at once in the backend. A fifth gets `busy`.
+- At most three translation calls to Gemini at once. The others wait in a queue.
+
+Budgets, per day (Madrid time, input and output tokens together):
+
+- The assistant: 2,000,000 tokens. The translation: 1,000,000. Set them with
+  `CHAT_DAILY_TOKENS` and `TRANSLATE_DAILY_TOKENS` in the backend. When the
+  assistant's budget is spent, it refuses with `limit`. When the translation's is
+  spent, no new translations are asked; the texts already stored still show.
+
+Time:
+
+- The assistant stops after 60 seconds in the backend and 90 in the web. A
+  translation call stops after 90 seconds. The page waits 120 seconds at most.
+
+Prompt injection:
+
+- What visitors write never goes into the instructions. Questions and earlier
+  messages go as user turns, and the prompt says they are untrusted.
+- The page in the instructions is the visitor's page only when the portfolio knows
+  it. Otherwise it is `/`.
+- Answers go through the same sanitiser as the rest of the site, so no images and no
+  scripts. Links are checked as above, and `refs` are checked against the list twice:
+  by the schema and by the code.
+- A translation item is data, and the prompt says so. A translation that changes the
+  tags, drops a term to keep or is too long is discarded.
+- Only the owner's notes and the terms to keep, written in the panel, go into the
+  instructions, together with the language's name (checked by the code) and the
+  page's path (checked against the list).
+
+What is not stored or logged:
+
+- Conversations are not stored on the server and not logged. They exist only in the
+  browser's session storage.
+- Gemini is asked with `store: false`, so Google does not keep the conversation.
+- The logs never carry the conversation. Errors from Google are logged with their
+  status and message, with the key removed and cut to 300 characters. Other errors
+  in the assistant are logged by name only.
+- IP addresses are kept in memory only, for the limits. A restart clears them.
+- Kept on the server: the translations (texts of the site, not of visitors), the
+  first-question answers in memory for 24 hours, and the usage counts per day.
+- The assistant's note on the page says that what is written goes to Google, so
+  visitors are asked not to write personal data.
+
+### When something fails
+
+| Situation | What the visitor sees |
+|---|---|
+| No key, or translation or assistant switched off in the panel | No picker, or no button. The site as before |
+| The backend cannot be reached | No picker and no button. The pages follow the usual rules (see "Cache and failures") |
+| A page is not fully translated yet, or Gemini is paused | The original page. The picker says "can't translate right now" if the visitor chose the language |
+| Translation over the per-visitor or the daily limit | Same as above: the original page |
+| Assistant: a visitor asks too often (12 in 10 minutes, or 60 in a day), or the assistant's daily budget is spent | "Too many questions for now. Try again in a few minutes." |
+| Assistant: four answers already running, or one already running for this visitor | "Several people are asking at once. Try again in a moment." |
+| Assistant: Gemini paused or overloaded, a timeout, or a network error | "The assistant is not available right now. The rest of the site works as always." |
+| Assistant: the answer is cut by the token limit | The answer, and "The answer was cut short. Ask to continue." |
+| Assistant: the connection drops in the middle of an answer | The partial answer is removed, and the message above appears with a retry button |
+| Assistant: the visitor presses Stop | What had arrived stays |
+
+### Maintenance
+
+- **Terms to keep.** In the panel, section IA, "Términos que no se traducen". Or put
+  `translate="no"` on the element in the markup. A new term takes effect at the next
+  request, and only the texts that contain it are translated again.
+- **Changing the prompt.** The translation prompt is `system()` in
+  `propstgonz-backend/src/translate.ts`; bump `VERSION` after a change (see above).
+  The assistant's prompt is `system()` in `propstgonz-backend/src/chat.ts`. It applies
+  to the next question, but the first-question answers in memory stay for up to 24
+  hours, until a restart.
+- **Checking the real key.** `docker exec -it propstgonz-backend node src/gemini-check.ts`.
+  It translates three sample texts into five languages and asks two questions about
+  the portfolio, and prints the time and the tokens. It stores no translation, but
+  the usage counts.
+- **A text in a component.** Write it in the markup, like any other text. A text that
+  a script shows (for instance the assistant's messages) goes in a `data-t-*`
+  attribute, because the translation reads the attributes and the script cannot.
+- **A new language.** Nothing to do: a language is translated when a visitor picks it.
+  To have it ready after each change, add its code in panel IA under "Idiomas que se
+  traducen por adelantado".
+- **Testing failures.** Run the backend with `node test/fake-gemini.ts 8787` and
+  `GEMINI_URL=http://localhost:8787`. A text or question containing `!401`, `!429`,
+  `!500`, `!cut`, `!error`, `!broken`, `!slow` or `!truncated` makes the fake fail that
+  way.
+- **Tests.** `pnpm test` in the web covers the localisation, the languages and the
+  chat. `npm test` in the backend needs its test database.
 
 ## Frontend design system
 

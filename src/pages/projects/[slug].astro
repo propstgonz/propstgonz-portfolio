@@ -24,13 +24,13 @@ const schema = {
 <Explorer site={site} section="projects" slug={project.slug} title={`${project.name} — propstgonz`} description={project.tagline} image={project.cover?.url} schema={schema}>
   {/* with a cover, the small picture would be a second one */}
   {project.cover?.url ? (
-    <h1 class="title"><DotBreaks text={project.name} /></h1>
+    <h1 class="title" translate="no"><DotBreaks text={project.name} /></h1>
     <p class="lead">{project.tagline}</p>
   ) : (
     <div class="top">
       {image && <Thumb src={image} />}
       <div class="min-w-0">
-        <h1 class="title"><DotBreaks text={project.name} /></h1>
+        <h1 class="title" translate="no"><DotBreaks text={project.name} /></h1>
         <p class="lead">{project.tagline}</p>
       </div>
     </div>

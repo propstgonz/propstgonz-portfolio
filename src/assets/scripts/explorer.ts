@@ -42,6 +42,8 @@ document.addEventListener('keydown', (e) => {
   const main = document.querySelector<HTMLElement>('main.cols, main.document');
   const target = e.target as Element;
   if (!main || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  // the chat has its own keys
+  if (target.closest('.chat')) return;
   // a document scrolls natively: only going up. In code and tables ← scrolls sideways
   const doc = main.matches('.document');
   if (doc && e.key !== 'ArrowLeft' && e.key !== 'Escape') return;

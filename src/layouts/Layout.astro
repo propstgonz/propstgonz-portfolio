@@ -1,6 +1,8 @@
 ---
 import { ClientRouter } from 'astro:transitions';
+import Chat from '../components/Chat.astro';
 import ConsentBanner from '../components/ConsentBanner.astro';
+import { getContent } from '../lib/backend';
 import '../styles/global.css';
 import mono from '../assets/fonts/red-hat-mono.woff2?url';
 import text from '../assets/fonts/red-hat-text.woff2?url';
@@ -17,6 +19,8 @@ interface Props {
   schema?: object;
   /** Where "skip to content" goes */
   skip?: string;
+  /** Language of the title and the description; the site's is English */
+  lang?: string;
 }
 
 const {
@@ -28,8 +32,11 @@ const {
   locale = 'en_GB',
   schema,
   skip = '#view',
+  lang,
 } = Astro.props;
 
+// the error pages must show without the backend
+const chat = (await getContent().catch(() => null))?.features?.chat;
 const origin = Astro.site ?? Astro.url.origin;
 const canonical = new URL(Astro.url.pathname.replace(/(?<=.)\/+$/, ''), origin).href;
 const picture = new URL(image || '/metaimage.jpg', origin).href;
@@ -39,21 +46,21 @@ const picture = new URL(image || '/metaimage.jpg', origin).href;
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content={description} />
+    <meta name="description" content={description} lang={lang} />
     <meta name="theme-color" content="#0d141f" />
     {noindex && <meta name="robots" content="noindex" />}
     {!noindex && <link rel="canonical" href={canonical} />}
     <meta property="og:type" content={type} />
     <meta property="og:locale" content={locale} />
     <meta property="og:site_name" content="propstgonz" />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
+    <meta property="og:title" content={title} lang={lang} />
+    <meta property="og:description" content={description} lang={lang} />
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={picture} />
     {!image && <meta property="og:image:width" content="1200" />}
     {!image && <meta property="og:image:height" content="630" />}
     <meta name="twitter:card" content="summary_large_image" />
-    <title>{title}</title>
+    <title lang={lang}>{title}</title>
     {/* the content comes from the database: no "<", so it cannot close the script */}
     {schema && !noindex && (
       <script is:inline type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', ...schema }).replaceAll('<', '\\u003c')} />
@@ -74,5 +81,10 @@ const picture = new URL(image || '/metaimage.jpg', origin).href;
     <div transition:persist>
       <ConsentBanner />
     </div>
+    {chat && <div transition:persist><Chat /></div>}
   </body>
 </html>
+
+<script>
+  import '../assets/scripts/language';
+</script>

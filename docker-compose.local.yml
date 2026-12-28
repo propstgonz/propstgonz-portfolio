@@ -3,6 +3,7 @@
 # It needs the backend's repo next to this one, and ../datos-local with a copy of the
 # public content (content.json, projects.json, posts.json, importar.sh and bucket/).
 # "down -v" starts again from that copy. No email is sent.
+# For the translation and the assistant, put GEMINI_API_KEY=... in this folder's .env.
 name: portfolio-local
 
 services:
@@ -27,6 +28,8 @@ services:
       DATABASE_URL: mongodb://mongo:27017/portfolio-web
       BUCKET_URL: http://localhost:4322
       SITE_URL: http://localhost:4321
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_URL: ${GEMINI_URL:-}
     volumes:
       - portfolio:/portfolio
       - ../datos-local/bucket:/portfolio/bucket

@@ -86,8 +86,19 @@ const flow = (html: string) =>
 function codeBlock(html: string, lang = ''): string {
   if (lang === 'flow') return flow(html);
   const label = lang === 'text' ? '' : lang;
-  return `<div class="code"><p>${label}<button type="button" data-copy>Copy</button></p>${highlight(plain(html), lang)}</div>`;
+  return `<div class="code"><p>${label && `<span translate="no">${label}</span>`}<button type="button" data-copy>Copy</button></p>${highlight(plain(html), lang)}</div>`;
 }
+
+/** Tables and code blocks of HTML that sanitize-html wrote, as the site shows them. */
+const boxed = (html: string) =>
+  html
+    // a wide table scrolls inside its own box
+    .replace(/<table>/g, '<div class="table-box"><table>')
+    .replace(/<\/table>/g, '</table></div>')
+    .replace(
+      /<pre><code(?: class="language-([\w+#-]+)[^"]*")?>([\s\S]*?)<\/code><\/pre>/g,
+      (_, lang: string | undefined, code: string) => codeBlock(code, lang),
+    );
 
 /** Markdown of a project's documentation or a post → safe HTML, plus the list of its ## titles. */
 export function renderDoc(markdown: string) {
@@ -117,16 +128,32 @@ export function renderDoc(markdown: string) {
     .replace(
       /(<img[^>]*>(?:<\/p>)?|<\/table>)\s*<p><em>((?:(?!<\/em>)[\s\S])*)<\/em><\/p>/g,
       '$1<p class="caption">$2</p>',
-    )
-    // a wide table scrolls inside its own box
-    .replace(/<table>/g, '<div class="table-box"><table>')
-    .replace(/<\/table>/g, '</table></div>')
-    .replace(
-      /<pre><code(?: class="language-([\w+#-]+)[^"]*")?>([\s\S]*?)<\/code><\/pre>/g,
-      (_, lang: string | undefined, code: string) => codeBlock(code, lang),
     );
 
-  return { html, sections };
+  return { html: boxed(html), sections };
+}
+
+/**
+ * Markdown written by an AI → safe HTML: no images, no ids, and only the links that
+ * `allowed` gives an address for. Of the others the text stays.
+ */
+export function renderChat(markdown: string, allowed: (href: string) => string | undefined): string {
+  return boxed(
+    sanitizeHtml(marked.parse(markdown, { async: false }), {
+      ...SAFE_HTML,
+      allowedTags: (SAFE_HTML.allowedTags as string[]).filter((tag) => tag !== 'img'),
+      allowedAttributes: { a: ['href', 'title', 'rel'], ol: ['start'], th: ['align'], td: ['align'] },
+      transformTags: {
+        h1: 'h3',
+        h2: 'h3',
+        a: (_, { href = '' }) => {
+          const to = allowed(href);
+          return to ? SAFE_LINK('a', { href: to }) : { tagName: 'span', attribs: {} };
+        },
+      },
+      exclusiveFilter: undefined,
+    }),
+  );
 }
 
 /** One line of markdown or HTML (FAQ answers) → safe HTML, without a wrapping <p>. */

@@ -24,14 +24,14 @@ const schema = {
 <Explorer site={site} section="about" title={about.fullName ? `${name} — propstgonz` : 'propstgonz'} description={about.role} schema={schema}>
   {/* on a phone #view has no box of its own here, so "skip to content" comes to this one */}
   <div class="hello" id="hello" tabindex="-1">
-    <h1>{name}</h1>
+    <h1 translate="no">{name}</h1>
     <p class="lead">{about.role}</p>
     <p class="bio">{about.bio}</p>
     <div class="acts">
       <a class="btn-primary" href="/contact">Contact me</a>
       {/* the panel sets the order: GitHub and LinkedIn first */}
       {socials.slice(0, 2).map(s => (
-        <a href={s.href} target={s.external ? '_blank' : undefined} rel={s.external ? 'noopener noreferrer' : undefined}>{s.label} ↗</a>
+        <a translate="no" href={s.href} target={s.external ? '_blank' : undefined} rel={s.external ? 'noopener noreferrer' : undefined}>{s.label} ↗</a>
       ))}
     </div>
   </div>

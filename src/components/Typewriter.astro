@@ -3,7 +3,9 @@ import { getContent } from '../lib/backend';
 
 const { typewriter } = (await getContent()).about;
 ---
-<p class="tw" id="tw-text" aria-hidden="true" data-messages={JSON.stringify(typewriter)}></p>
+<p class="tw" id="tw-text" aria-hidden="true"></p>
+{/* the phrases as text, so they are translated with the page */}
+<ul hidden id="tw-messages">{typewriter.map(phrase => <li>{phrase}</li>)}</ul>
 <p class="sr-only">{typewriter[0]}</p>
 
 <script>
@@ -14,6 +16,7 @@ const { typewriter } = (await getContent()).about;
     const el = document.getElementById('tw-text');
     if (!el || el.dataset.on) return;
     el.dataset.on = 'true';
-    initTypewriter('tw-text', JSON.parse(el.dataset.messages!));
+    const phrases = document.querySelectorAll('#tw-messages li');
+    initTypewriter('tw-text', [...phrases].map((li) => li.textContent!));
   });
 </script>

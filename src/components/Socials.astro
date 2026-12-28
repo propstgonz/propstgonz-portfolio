@@ -13,6 +13,7 @@ const { socials } = await getContent();
         href={social.href}
         target={social.external ? '_blank' : undefined}
         rel={social.external ? 'noopener noreferrer' : undefined}
+        translate="no"
         title={social.label}
         aria-label={social.label}
         class="btn-icon"

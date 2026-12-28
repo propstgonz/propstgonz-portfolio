@@ -1,11 +1,39 @@
 ---
 import SectionHeader from './SectionHeader.astro';
+
+// those of the backend that a visitor can get (its contact.ts and index.ts)
+const ERRORS = [
+  'Too many messages, try again later',
+  'Missing or invalid fields',
+  'Invalid email address',
+  'Your file exceeds 3GB',
+  'No room for attachments right now, send the message without the file',
+  'Invalid upload token',
+  'Another chunk is still uploading',
+  'Unexpected offset',
+  'Invalid chunk',
+  'Failed to send',
+  'Bad request',
+  'Database unavailable',
+];
 ---
 <section>
   <SectionHeader title="reach me" as="h1" />
 
   {/* the limits of the backend (MAX_* in its contact.ts) */}
-  <form id="contact-form" class="contact">
+  {/* what the script writes: in the page, so it is translated with it */}
+  <form
+    id="contact-form"
+    class="contact"
+    data-t-sending="sending…"
+    data-t-sent="sent — thanks!"
+    data-t-failed="error sending, try again later"
+    data-t-too-big="Your file exceeds 3GB"
+    data-t-cancelled="upload cancelled, message not sent"
+    data-t-no-file="No file chosen"
+  >
+    {/* the errors of the backend, found by their English text */}
+    <ul hidden data-errors>{ERRORS.map(e => <li data-en={e}>{e}</li>)}</ul>
     <label>
       Name
       <input name="name" type="text" autocomplete="name" required maxlength="100" class="field" />
@@ -46,7 +74,6 @@ import SectionHeader from './SectionHeader.astro';
   import { uploadFile } from '../assets/scripts/upload';
 
   const MAX_FILE_BYTES = 3 * 1024 ** 3;
-  const FAILED = 'error sending, try again later';
 
   // set while an attachment is going up
   let uploading: AbortController | null = null;
@@ -72,6 +99,12 @@ import SectionHeader from './SectionHeader.astro';
     const remove = form.querySelector<HTMLButtonElement>('[data-remove]')!;
     const filename = form.querySelector<HTMLElement>('[data-filename]')!;
 
+    const texts = form.dataset;
+    // an error of the backend in the page's language; an unknown one as it comes
+    const known = (error: string) =>
+      [...form.querySelectorAll<HTMLElement>('[data-errors] li')].find((li) => li.dataset.en === error)
+        ?.textContent ?? (error === 'error sending, try again later' ? texts.tFailed! : error);
+
     const say = (text: string, color = '') => {
       status.textContent = text;
       status.className = `wide status ${color}`;
@@ -87,9 +120,9 @@ import SectionHeader from './SectionHeader.astro';
       const picked = data.get('file') as File;
       // an empty input gives a file of 0 bytes, and an empty file says nothing
       const file = picked.size ? picked : null;
-      if (file && file.size > MAX_FILE_BYTES) return say('Your file exceeds 3GB', 'text-red');
+      if (file && file.size > MAX_FILE_BYTES) return say(texts.tTooBig!, 'text-red');
 
-      say('sending…');
+      say(texts.tSending!);
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -101,7 +134,7 @@ import SectionHeader from './SectionHeader.astro';
         }),
       }).catch(() => null);
       const result = await res?.json().catch(() => null);
-      if (!res?.ok || !result) return say(result?.error || FAILED, 'text-red');
+      if (!res?.ok || !result) return say(result?.error ? known(result.error) : texts.tFailed!, 'text-red');
 
       if (file) {
         uploading = new AbortController();
@@ -118,14 +151,14 @@ import SectionHeader from './SectionHeader.astro';
         } catch (err) {
           const cancelled = uploading.signal.aborted;
           // the message only arrives with its whole attachment
-          return say(cancelled ? 'upload cancelled, message not sent' : (err as Error).message, 'text-red');
+          return say(cancelled ? texts.tCancelled! : known((err as Error).message), 'text-red');
         } finally {
           uploading = null;
           box.hidden = true;
         }
       }
 
-      say('sent — thanks!', 'text-green');
+      say(texts.tSent!, 'text-green');
       form!.reset();
     }
 
@@ -134,7 +167,7 @@ import SectionHeader from './SectionHeader.astro';
     // the name of the file, and the button to remove it: only with a file, and not while it is being sent.
     // Emptying the input or resetting the form fires no change, so call it after those
     const showFile = () => {
-      filename.textContent = input.files?.[0]?.name ?? 'No file chosen';
+      filename.textContent = input.files?.[0]?.name ?? texts.tNoFile!;
       remove.hidden = submit.disabled || !input.files?.length;
     };
     input.addEventListener('change', showFile);

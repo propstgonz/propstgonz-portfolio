@@ -97,6 +97,27 @@ async function post(path: string, body: unknown): Promise<void> {
   if (!res.ok) throw new Error(`Backend ${path} answered ${res.status}`);
 }
 
+export interface Translation {
+  lang: string;
+  page: string;
+  /** `lang`: the language the text is written in */
+  segments: { text: string; lang: string }[];
+  /** Ask the AI for what is missing, and answer when it is done */
+  wait?: boolean;
+}
+
+/** The stored translations of some texts; with `wait`, new ones too, which takes a while. */
+export async function translate(body: Translation, ip: string): Promise<{ status: number; texts?: (string | null)[] }> {
+  const res = await call('/translate', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-client-ip': ip },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(body.wait ? 120_000 : 3000),
+  });
+  if (!res.ok) return { status: res.status };
+  return { status: res.status, texts: ((await res.json()) as { texts: (string | null)[] }).texts };
+}
+
 export const sendVisit = (visit: Visit) => post('/visits', visit);
 /** The details of a page view already sent, for a visitor who has just accepted. */
 export const sendConsent = (details: Record<string, unknown>) => post('/visits/consent', details);

@@ -12,10 +12,10 @@ const { items } = Astro.props;
 <ul class="rows">
   {items.map(item => (
     <li>
-      <a href={item.href}>
+      <a href={item.href} lang={item.lang}>
         {item.image && <Thumb src={item.image} />}
         <div class="min-w-0">
-          <b><DotBreaks text={item.label} /></b>
+          <b translate={item.name ? 'no' : undefined}><DotBreaks text={item.label} /></b>
           <p>{item.summary}</p>
         </div>
       </a>

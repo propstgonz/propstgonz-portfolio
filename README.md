@@ -26,6 +26,7 @@ as any other.
 | `/changelog` | What changed on the site |
 | `/sitemap.xml` | Every public page, for search engines |
 | `/panel` | Private panel, in Spanish, only from the LAN: edit the site and read the contact messages |
+| `/api/chat` | Not a page: the questions of the assistant (`POST`), answered as a stream. See [Translation and assistant](#translation-and-assistant-ai) |
 
 ## Tech stack
 
@@ -35,6 +36,10 @@ as any other.
 - **marked** + **sanitize-html** for posts, project documentation and FAQ answers
 - **shiki**, on the server, for the colours of the code blocks
 - **sharp** for the thumbnails of posts and projects
+- **htmlparser2** finds the texts of a page and where they are in the HTML, so
+  the translation can put them back in place. It was already installed as a
+  dependency of sanitize-html; it is now listed directly
+- **Google Gemini**, through the backend, for the translation and the assistant
 - **pnpm** as the package manager
 - No UI framework. Interactivity is plain, component-scoped `<script>`
   blocks — see "Component structure" below.
@@ -48,8 +53,10 @@ src/
   components/   one responsibility per component (see below)
   layouts/      Layout.astro — <head>, ClientRouter; Explorer.astro — the columns; Document.astro — a full page of text
   pages/        routes + API routes (src/pages/api/)
-  lib/          backend client, markdown renderer, thumbnails, LAN check, what counts as a visit
-  assets/       client scripts (keyboard, attachment upload, typewriter; the panel in scripts/panel/)
+  lib/          backend client, markdown renderer, thumbnails, LAN check, what counts as a visit,
+                page translation (localize, translate, warm, languages), the assistant (chat)
+  assets/       client scripts (keyboard, attachment upload, typewriter, language picker, the
+                assistant's chat; the panel in scripts/panel/)
 public/         static files, including the stack logos (icons/stack/)
 docs/
   ARCHITECTURE.md   API routes, backend contract, security notes
@@ -73,6 +80,9 @@ island, since there's no UI framework in this project. Notable ones:
   nodes on every route change; see architecture doc for details)
 - `ItemList.astro`, `Rows.astro`, `Thumb.astro` — the lists of the columns and
   the pictures, no scripts
+- `Chat.astro` — the assistant. Its script loads the first time it is used, and
+  the block is kept across pages (`transition:persist`), as the banner is
+- `Footer.astro` — the language picker, which only shows while translation is on
 
 ## Environment variables
 
@@ -96,6 +106,13 @@ docker compose -f docker-compose.local.yml up --build
 ```
 
 What it needs next to this repo is written at the top of that file.
+
+To try the translation and the assistant there, put `GEMINI_API_KEY=...` in this
+folder's `.env`. Docker Compose reads it and gives it to the backend. Without a
+real key, the fake Gemini of the backend can stand in. In the backend's repo run
+`node test/fake-gemini.ts 8787`, then in this folder's `.env` set `GEMINI_API_KEY`
+to any value and `GEMINI_URL=http://host.docker.internal:8787`. The backend needs a
+key, even a fake one, before it calls Gemini at all.
 
 ## Production (without Docker)
 
@@ -173,4 +190,52 @@ Snapshot previous image → Build → Deploy → Health check**.
 
 Dangling (untagged) image layers are pruned in `post { always { ... } }`
 so it runs regardless of outcome; `:latest` and `:rollback` are both
-tagged, so this never deletes the rollback candidate. 
+tagged, so this never deletes the rollback candidate.
+
+## Translation and assistant (AI)
+
+Two features use Google Gemini. Both go through the backend, so the key never
+reaches the browser.
+
+- **Translation.** A visitor who reads in another language gets the page in that
+  language. The language is picked in the footer, or taken from the browser at
+  first. Each text is translated once and kept, so a page costs something only
+  the first time it is read in a language.
+- **Assistant.** A button on every page opens a chat that answers questions about
+  the portfolio, from what the site and the panel say. Each answer says where its
+  facts come from.
+
+Without a key in the backend, both disappear: no picker, no button, and the site
+works as before. The site only shows them when the backend says they work.
+
+### Setup
+
+- Put `GEMINI_API_KEY` in the **backend's** `.env`, in `propstgonz-backend`.
+  Never in this repo's `.env` in production.
+- The key must come from a Google project with billing on. The backend README
+  says that Google's terms only allow the paid service for visitors in the EU.
+  The free plan also gives only 20 requests a day to `gemini-helium`, the model of
+  the translations made in advance; the rest would be done by the quick model.
+- The backend README (in Spanish) lists the variables, models and limits. To test
+  the real key, run `docker exec -it propstgonz-backend node src/gemini-check.ts`.
+
+### In the panel
+
+Section **IA** of `/panel`:
+
+- **Desactivar la traducción automática** and **Desactivar el asistente** turn
+  each feature off. Nothing else needs to change.
+- **Idiomas que se traducen por adelantado** sets the languages that are
+  translated ahead of time, after each change. It is `es` and `en` by default.
+- **Términos que no se traducen** lists words that stay as they are in every
+  language, such as a product name.
+- **Notas para el asistente** holds facts that are not on the site, such as
+  certifications or years of experience. The assistant may state them.
+- The same section shows, for the last 30 days, how many requests each feature
+  made, how many failed, the tokens used, and the requests per language.
+
+To keep one element out of the translation, write `translate="no"` on it in the
+markup.
+
+How it works, the limits and what is stored are in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#translation-and-assistant).

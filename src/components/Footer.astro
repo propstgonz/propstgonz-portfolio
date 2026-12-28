@@ -1,10 +1,16 @@
 ---
+import { getContent } from '../lib/backend';
+import { languages } from '../lib/languages';
+
 interface Props {
   /** Page one level up, for the button phones show */
   up?: string;
 }
 
 const { up } = Astro.props;
+const { lang } = Astro.locals;
+// also on the error pages, which must show without the backend
+const features = (await getContent().catch(() => null))?.features;
 const time = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
 ---
 <footer class="foot">
@@ -12,9 +18,18 @@ const time = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '
   <span class="keys"><slot name="keys"><kbd>↑ ↓</kbd> choose &nbsp; <kbd>→</kbd> open &nbsp; <kbd>←</kbd> go up</slot></span>
   <span class="info">
     <span>last rebuild: {import.meta.env.BUILD_DATE}</span>
-    <span><span data-clock>{time}</span> in Galicia</span>
+    <span><span data-clock translate="no">{time}</span> <span>in Galicia</span></span>
   </span>
   <button type="button" data-open-consent>privacy</button>
+  {features?.translate && (
+    <span class="lang" data-t-failed="can't translate right now">
+      <select translate="no" aria-label="Language" data-lang>
+        <option value="original" selected={!lang}>Original</option>
+        {languages.map(l => <option value={l.tag} selected={l.tag === lang} lang={l.tag}>{l.name}</option>)}
+      </select>
+      <span class="by-ai">translated by AI</span>
+    </span>
+  )}
 </footer>
 
 <script>

@@ -49,7 +49,7 @@ const crumbs = [
 >
   {(post.author || post.pubDate) && (
     <p class="facts" slot="facts">
-      {post.author && <span>{post.author}</span>}
+      {post.author && <span translate="no">{post.author}</span>}
       {post.pubDate && <time datetime={post.pubDate}>{longDate(post.pubDate)}</time>}
     </p>
   )}

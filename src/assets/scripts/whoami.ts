@@ -8,7 +8,7 @@ export async function initIpDisplay(elementId: string) {
     const data = (await res.json()) as { ip: string };
     el.textContent = data.ip;
   } catch {
-    el.textContent = 'unknown';
+    el.textContent = el.closest<HTMLElement>('[data-t-unknown]')?.dataset.tUnknown ?? 'unknown';
   }
 }
 

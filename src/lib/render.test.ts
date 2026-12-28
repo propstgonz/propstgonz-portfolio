@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { renderDoc, renderInline } from './render.ts';
+import { renderChat, renderDoc, renderInline } from './render.ts';
 
 const render = (markdown: string) => renderDoc(markdown).html;
 
@@ -138,4 +138,30 @@ test('documentation: nothing executable gets in through the new blocks', () => {
   const tags = html.match(/<[^>]*>/g) ?? [];
   assert.doesNotMatch(tags.join('\n'), /script|onclick|onerror|evil|<img|<b[ >]/i);
   assert.equal(html.match(/<button/g)?.length, 2);
+});
+
+const chat = (markdown: string) =>
+  renderChat(markdown, (href) => (href === '/projects' || href === 'https://ok.test/' ? href : undefined));
+
+test('chat: only allowed links stay, the others keep their text', () => {
+  const html = chat('[a](/projects) [b](/panel) [c](javascript:alert(1)) [d](https://ok.test/) <a href="//evil.test" onclick="x()">e</a>');
+  assert.match(html, /<a href="\/projects">a<\/a> <span>b<\/span>/);
+  assert.match(html, /<a href="https:\/\/ok\.test\/" rel="noopener noreferrer">d<\/a> <span>e<\/span>/);
+  assert.equal(html.match(/<a /g)?.length, 2);
+  assert.doesNotMatch(html, /href="(?!\/projects|https:\/\/ok)|onclick/);
+});
+
+test('chat: no images, ids, scripts or h1 and h2', () => {
+  const html = chat(
+    '# a\n\n## b\n\n![x](/img/x.webp) <img src="https://x.test/a.png" onerror="alert(1)">\n\n<script>alert(1)</script>\n\n<span id="client-ip" onclick="x()">s</span>',
+  );
+  assert.match(html, /<h3>a<\/h3>\s*<h3>b<\/h3>/);
+  assert.doesNotMatch(html, /<img|<script|onerror|onclick|alert|<h[12]| id=/);
+});
+
+test('chat: code with colours and tables, as in a document', () => {
+  const html = chat('```bash\n# hi\n```\n\n| a |\n|---|\n| b |');
+  assert.match(html, /<div class="code"><p><span translate="no">bash<\/span><button type="button" data-copy>Copy<\/button>/);
+  assert.match(html, /var\(--code-token-comment\)/);
+  assert.match(html, /<div class="table-box"><table>/);
 });

@@ -15,9 +15,9 @@ const { items, current, mark = 'page' } = Astro.props;
 <ul class="items">
   {items.map(item => (
     <li>
-      <a href={item.href} aria-current={item.id === current ? mark : undefined} class:list={[item.image && 'has']}>
+      <a href={item.href} lang={item.lang} aria-current={item.id === current ? mark : undefined} class:list={[item.image && 'has']}>
         {item.image && <Thumb src={item.image} />}
-        <b><DotBreaks text={item.label} /></b>
+        <b translate={item.name ? 'no' : undefined}><DotBreaks text={item.label} /></b>
         {item.count !== undefined && <span class="count">{item.count}</span>}
       </a>
     </li>

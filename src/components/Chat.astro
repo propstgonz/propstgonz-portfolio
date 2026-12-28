@@ -1,0 +1,87 @@
+---
+// The assistant: a button on every page and its panel. Every text is here, also the ones
+// the script shows (data-t-*), so the translation of the page reaches them.
+import '../styles/chat.css';
+
+const questions = [
+  'What are the projects about?',
+  'Which projects use Docker?',
+  'How is this website built?',
+  'Compare Docker and Podman',
+];
+---
+<div
+  id="chat"
+  class="chat"
+  hidden
+  data-t-portfolio="from the portfolio"
+  data-t-mixed="portfolio facts plus an AI explanation"
+  data-t-general="AI explanation, not from the portfolio"
+  data-t-unknown="not documented in the portfolio"
+  data-t-cut="The answer was cut short. Ask to continue."
+  data-t-limit="Too many questions for now. Try again in a few minutes."
+  data-t-busy="Several people are asking at once. Try again in a moment."
+  data-t-unavailable="The assistant is not available right now. The rest of the site works as always."
+  data-t-retry="try again"
+  data-t-copy="Copy"
+  data-t-copied="Copied"
+  data-t-failed="Failed"
+>
+  <button type="button" class="chat-open" aria-expanded="false" aria-controls="chat-panel">ask me</button>
+
+  <section id="chat-panel" class="chat-panel" role="dialog" aria-labelledby="chat-title" hidden>
+    <header class="chat-head">
+      <h2 id="chat-title">assistant</h2>
+      <button type="button" data-new>new conversation</button>
+      <button type="button" data-close>close</button>
+    </header>
+
+    <div class="chat-scroll">
+      {/* the answers already come in the visitor's language */}
+      <div class="chat-log" role="log" aria-label="Conversation" translate="no"></div>
+      <ul class="chat-suggest">
+        {questions.map((q) => <li><button type="button" data-ask>{q}</button></li>)}
+      </ul>
+    </div>
+
+    <form class="chat-form">
+      <textarea class="field" rows="1" maxlength="1000" aria-label="Your question" placeholder="Ask about the portfolio"></textarea>
+      <button type="submit" class="btn-primary">
+        <span data-send>send</span>
+        <span data-stop hidden>stop</span>
+      </button>
+    </form>
+    <p class="chat-note">Answers are written by AI (Google Gemini) from this portfolio and may be wrong. What you write is sent to Google: don't include personal data.</p>
+  </section>
+</div>
+
+<script>
+  // the rest of the chat is only loaded when somebody wants it
+  const load = () => import('../assets/scripts/chat');
+  const ready = new WeakSet<HTMLElement>();
+
+  // after a change of language the block is a new one
+  document.addEventListener('astro:page-load', () => {
+    const root = document.getElementById('chat');
+    if (!root || ready.has(root)) return;
+    ready.add(root);
+    root.hidden = false;
+
+    const button = root.querySelector<HTMLElement>('.chat-open')!;
+    button.addEventListener('pointerenter', load, { once: true });
+    button.addEventListener('focus', load, { once: true });
+    button.addEventListener('click', async () => (await load()).open(root));
+
+    // the consent banner is at the bottom: the chat stays above it
+    const banner = document.getElementById('consent-banner');
+    if (banner)
+      new ResizeObserver(() => root.style.setProperty('--banner', `${banner.offsetHeight}px`)).observe(banner);
+
+    try {
+      if (JSON.parse(sessionStorage.getItem('propstgonz-chat') ?? '{}').open)
+        load().then((chat) => chat.open(root, false));
+    } catch {
+      // no storage, or not ours: it starts closed
+    }
+  });
+</script>

@@ -62,6 +62,8 @@ export interface Content {
   faq: FaqEntry[];
   links: LinkCategory[];
   logs: LogEntry[];
+  /** What the AI may do now; an older backend does not send it */
+  features?: { translate: boolean; chat: boolean; languages: string[] };
 }
 
 export interface Project {

@@ -4,8 +4,12 @@ import { env, sendVisit } from './lib/backend';
 import './lib/backpressure';
 import { CONSENT_COOKIE, SESSION_COOKIE } from './lib/consent';
 import { isLanIp, resolveClientIp } from './lib/ip';
+import { LANG_COOKIE, pickLanguage } from './lib/languages';
 import { bodyLimit, bodyRefusal, isSameOrigin, startSession } from './lib/session';
+import { localized } from './lib/translate';
 import { isPageView, isPanelRoute, visitOf } from './lib/visits';
+// only for its side effect too: it keeps the translations ready
+import './lib/warm';
 
 const SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
 const FORM_CONTENT_TYPES = [
@@ -30,6 +34,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const hidden = panel && !lan;
   // before next(): the layout writes it in the page
   context.locals.visit = crypto.randomUUID();
+  // the pages a visitor reads, which can be asked for in another language
+  const readable = request.method === 'GET' && !panel;
+  // also before next(): the picker of the footer shows it
+  if (readable) {
+    context.locals.lang = pickLanguage(request.headers.get('accept-language'), cookies.get(LANG_COOKIE)?.value);
+  }
 
   // Forms from another site are refused everywhere; in the panel, every change.
   // A hidden panel only gets the check every other page has, so it cannot be told apart
@@ -52,6 +62,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
     response = Response.json({ error: limit![1] }, { status: refused, headers: { Connection: 'close' } });
   } else {
     response = await next();
+  }
+
+  const isPage = (response.headers.get('content-type') ?? '').startsWith('text/html');
+  if (readable && isPage && (response.status === 200 || response.status === 404)) {
+    const wait = request.headers.get('x-translate') === '1';
+    response = await localized(response, context.locals.lang, url.pathname, ip, wait);
   }
 
   response.headers.set('X-Content-Type-Options', 'nosniff');

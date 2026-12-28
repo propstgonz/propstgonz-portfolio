@@ -25,6 +25,30 @@ export const title = (text: string, ...extra: HTMLElement[]) =>
     ...extra,
   );
 
+type Counts = Record<'requests' | 'errors' | 'input' | 'output', number>;
+
+/** What Gemini was used in the last 30 days: only the days with something. */
+async function aiUsage() {
+  const days = await api<{ day: string; chat: Counts; translate: Counts; languages: Record<string, number> }[]>('ai-usage');
+  const row = (cell: 'th' | 'td', ...cells: string[]) =>
+    h('tr', {}, ...cells.map((text) => h(cell, { className: 'text-left font-normal py-1.5 pr-5 border-b border-b1' }, text)));
+  const used = ({ requests, errors, input, output }: Counts) =>
+    requests ? `${requests} (${errors} con error), ${(input + output).toLocaleString('es-ES')} tokens` : '—';
+  const rows = days
+    .filter(({ chat, translate }) => chat.requests || translate.requests)
+    .map(({ day, chat, translate, languages }) =>
+      row('td', day, used(chat), used(translate), Object.entries(languages).map(([l, n]) => `${l} ${n}`).join(', ')),
+    );
+  return h(
+    'div',
+    { className: 'mt-8 overflow-x-auto text-sm' },
+    h('h2', { className: 'font-mono font-semibold mb-2' }, 'Consumo de los últimos 30 días'),
+    rows.length
+      ? h('table', {}, h('thead', {}, row('th', 'Día', 'Asistente', 'Traducción', 'Peticiones por idioma')), h('tbody', {}, ...rows))
+      : h('p', { className: 'panel-help' }, 'Todavía no se ha usado.'),
+  );
+}
+
 /** A whole section of the content (about, faq...): one form, one save. */
 export async function sectionView(name: string, section: Section) {
   const content = await api<Record<string, unknown>>('content');
@@ -38,6 +62,7 @@ export async function sectionView(name: string, section: Section) {
     {},
     title(section.label),
     editor([form.el], () => api(`content/${name}`, { method: 'PUT', ...json({ value: form.value() }) })),
+    name === 'ai' && (await aiUsage()),
   );
 }
 

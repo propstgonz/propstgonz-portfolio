@@ -40,6 +40,7 @@ test('a body is refused by its headers: too long 413, without a length 411', () 
 
 test('the limit of each route that reads a body', () => {
   assert.equal(bodyLimit('/api/contact')![0], 64 * 1024);
+  assert.deepEqual(bodyLimit('/api/chat'), [64 * 1024, 'invalid']);
   assert.equal(bodyLimit('/api/contact/[id]/file')![0], 4 * 1024 ** 2);
   assert.equal(bodyLimit('/api/panel/[...path]', 'upload')![0], 10 * 1024 ** 2);
   assert.equal(bodyLimit('/api/panel/[...path]', 'login')![0], 100 * 1024);

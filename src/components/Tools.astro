@@ -14,7 +14,7 @@ const { tools } = await getContent();
           rel={tool.href ? 'noopener noreferrer' : undefined}
         >
           <img src={tool.icon} alt="" width="28" height="28" loading="lazy" decoding="async" />
-          <span>{tool.name}</span>
+          <span translate="no">{tool.name}</span>
         </El>
       </li>
     );
